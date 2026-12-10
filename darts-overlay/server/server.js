@@ -912,6 +912,58 @@ process.on('unhandledRejection', err => {
   console.error('Unhandled rejection (server keeps running):', err);
 });
 
+// ===== SJÁLFVIRK ENDURRÆSING =====
+// Á kubbi keyrir þjónninn undir verkáætlun sem venjulegur notandi má ekki stöðva.
+// Í staðinn hættir þjónninn sjálfur (og umsjónarlykkjan ræsir hann aftur) þegar:
+// - skráin restart.flag birtist í gagnamöppunni, eða
+// - kóði þjónsins breytist (server/*.js, shared/*.js), í production.
+
+const CODE_DIRS = [__dirname, path.join(__dirname, '..', 'shared')];
+
+function codeStamp() {
+  let stamp = 0;
+  for (const dir of CODE_DIRS) {
+    let files = [];
+    try {
+      files = fs.readdirSync(dir).filter(f => f.endsWith('.js'));
+    } catch (e) {
+      continue;
+    }
+    for (const f of files) {
+      try {
+        stamp = Math.max(stamp, fs.statSync(path.join(dir, f)).mtimeMs);
+      } catch (e) {
+        // ignore
+      }
+    }
+  }
+  return stamp;
+}
+
+function startRestartWatch({ flagFile, watchCode, intervalMs = 3000 }) {
+  const initialStamp = watchCode ? codeStamp() : 0;
+  const timer = setInterval(() => {
+    let reason = null;
+    if (flagFile && fs.existsSync(flagFile)) {
+      try {
+        fs.unlinkSync(flagFile);
+      } catch (e) {
+        // ignore
+      }
+      reason = `restart flag ${flagFile}`;
+    } else if (watchCode && codeStamp() !== initialStamp) {
+      reason = 'server code changed';
+    }
+    if (reason) {
+      console.log(`Restarting (${reason}); state saved`);
+      saveRooms();
+      process.exit(0);
+    }
+  }, intervalMs);
+  timer.unref();
+  return timer;
+}
+
 function shutdown(signal) {
   console.log(`${signal} received, saving state and exiting`);
   saveRooms();
@@ -921,7 +973,12 @@ function shutdown(signal) {
 if (require.main === module) {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
-  start();
+  start().then(() => {
+    startRestartWatch({
+      flagFile: dataFile ? path.join(path.dirname(dataFile), 'restart.flag') : null,
+      watchCode: process.env.NODE_ENV === 'production',
+    });
+  });
 }
 
 module.exports = { start, rooms, heartbeat, getOrCreateRoom, saveRooms, loadRooms };
