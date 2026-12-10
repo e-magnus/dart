@@ -930,16 +930,7 @@ function initPlayerNameEditing(state) {
       target.textContent = newName;
       target.dataset.playerIndex = playerIndex;
 
-      if (typeof ws !== 'undefined' && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          JSON.stringify({
-            type: 'updateName',
-            roomId: currentRoomId,
-            playerIndex: playerIndex,
-            name: newName,
-          })
-        );
-      }
+      sendPlayerNameToServer(playerIndex, newName);
 
       window.dispatchEvent(
         new CustomEvent('playerNameChanged', { detail: { playerIndex, name: newName } })

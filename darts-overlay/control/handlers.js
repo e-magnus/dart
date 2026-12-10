@@ -80,6 +80,10 @@ function getInvalidCombinationMessage(value, multiplier) {
  * Handle number input (1-20, 25, 50)
  */
 function handleNumberInput(value) {
+  if (blockIfAwaitingServer()) {
+    return false;
+  }
+
   // Get current multiplier to validate the combination
   const multiplier = getCurrentMultiplier();
 
@@ -152,6 +156,10 @@ function handleNumberInput(value) {
  * Handle miss (0 points)
  */
 function handleMiss() {
+  if (blockIfAwaitingServer()) {
+    return false;
+  }
+
   if (gameState && gameState.bullUpPhase) {
     if (getCurrentDartCount() >= 1) {
       return false;
@@ -206,6 +214,10 @@ function handleUndoDart() {
  * Undo entire round
  */
 function handleUndoRound() {
+  if (blockIfAwaitingServer()) {
+    return false;
+  }
+
   const activePlayer = getActivePlayerIndex();
   const playerCount = gameState && gameState.players ? gameState.players.length : 2;
   const lastPlayer = playerCount > 0 ? (activePlayer - 1 + playerCount) % playerCount : 0;
@@ -223,6 +235,10 @@ function handleUndoRound() {
  * Submit current round
  */
 function submitRound() {
+  if (blockIfAwaitingServer()) {
+    return false;
+  }
+
   const activePlayerIndex = getActivePlayerIndex();
   const activePlayer = getActivePlayer();
   const totalScore = getCurrentRoundScore();
@@ -273,6 +289,10 @@ function submitRound() {
 
   // Send to server
   sendScoreToServer(activePlayerIndex, totalScore, getCurrentDartCount());
+
+  // Hreinsa umferðina strax. Áður var beðið eftir að virkur leikmaður breyttist,
+  // sem gerðist aldrei með einum leikmanni (eða ef svar týndist) og stjórnborðið fraus.
+  resetCurrentRound();
 
   return true;
 }
@@ -369,164 +389,72 @@ function handleUpdateFirstTo(newValue) {
 }
 
 // ===== SERVER COMMUNICATION =====
+// Allt fer í gegnum sendToServer (connection.js): biðröð, staðfesting og endursending.
+
+function queueForServer(payload) {
+  if (typeof sendToServer === 'function') {
+    sendToServer(payload);
+    return true;
+  }
+  // Fallback (t.d. í prófum): senda beint ef tenging er opin
+  const ws = getWebSocket();
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    return false;
+  }
+  ws.send(JSON.stringify({ ...payload, roomId: currentRoomId }));
+  return true;
+}
 
 /**
- * Send score to server
+ * Er beðið eftir að þjónninn staðfesti fyrri aðgerð? Þá er nýr innsláttur læstur
+ * svo hann byggi ekki á úreltri stöðu.
  */
+function isAwaitingServer() {
+  return typeof hasPendingMessages === 'function' && hasPendingMessages();
+}
+
+function blockIfAwaitingServer() {
+  if (isAwaitingServer()) {
+    showToast('Bíð eftir þjóni… kastið birtist um leið og það er staðfest');
+    return true;
+  }
+  return false;
+}
+
 function sendScoreToServer(playerIndex, value, darts) {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'score',
-      roomId: currentRoomId,
-      playerIndex,
-      value,
-      darts,
-    })
-  );
+  return queueForServer({ type: 'score', playerIndex, value, darts });
 }
 
-/**
- * Send bust to server
- */
 function sendBustToServer(playerIndex, darts) {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'bust',
-      roomId: currentRoomId,
-      playerIndex,
-      darts,
-    })
-  );
+  return queueForServer({ type: 'bust', playerIndex, darts });
 }
 
-/**
- * Send undo to server
- */
 function sendUndoToServer() {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'undo',
-      roomId: currentRoomId,
-    })
-  );
+  return queueForServer({ type: 'undo' });
 }
 
-/**
- * Send player name update to server
- */
 function sendPlayerNameToServer(playerIndex, name) {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'updateName',
-      roomId: currentRoomId,
-      playerIndex,
-      name,
-    })
-  );
+  return queueForServer({ type: 'updateName', playerIndex, name });
 }
 
-/**
- * Send first-to update to server
- */
 function sendFirstToToServer(value) {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'updateFirstTo',
-      roomId: currentRoomId,
-      value,
-    })
-  );
+  return queueForServer({ type: 'updateFirstTo', value });
 }
 
-/**
- * Send game type update to server
- */
 function sendGameTypeToServer(gameType) {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'updateGameType',
-      roomId: currentRoomId,
-      gameType,
-    })
-  );
+  return queueForServer({ type: 'updateGameType', gameType });
 }
 
-/**
- * Send reset game to server
- */
 function sendResetGameToServer(playerCount = 2) {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'resetGame',
-      roomId: currentRoomId,
-      playerCount: Number(playerCount),
-    })
-  );
+  return queueForServer({ type: 'resetGame', playerCount: Number(playerCount) });
 }
 
 function sendStartBullUpToServer() {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'startBullUp',
-      roomId: currentRoomId,
-    })
-  );
+  return queueForServer({ type: 'startBullUp' });
 }
 
 function sendBullUpThrowToServer(playerIndex, score) {
-  const ws = getWebSocket();
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    return;
-  }
-
-  ws.send(
-    JSON.stringify({
-      type: 'bullUpThrow',
-      roomId: currentRoomId,
-      playerIndex,
-      score,
-    })
-  );
+  return queueForServer({ type: 'bullUpThrow', playerIndex, score });
 }
 
 // ===== WEBSOCKET MESSAGE HANDLER =====
@@ -603,6 +531,7 @@ if (typeof module !== 'undefined' && module.exports) {
     handleUpdateFirstTo,
 
     // Server communication
+    isAwaitingServer,
     sendScoreToServer,
     sendBustToServer,
     sendUndoToServer,

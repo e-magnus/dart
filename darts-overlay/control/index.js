@@ -4,57 +4,8 @@
  * Brings together gameState, handlers, and ui modules
  */
 function initWebSocket() {
-  const wsUrl = getWebSocketURL();
-
-  try {
-    const ws = new WebSocket(wsUrl);
-    setWebSocket(ws);
-
-    ws.addEventListener('open', () => {
-      console.log('WebSocket connected');
-      updateConnectionStatus(true);
-
-      // Send join message
-      ws.send(
-        JSON.stringify({
-          type: 'join',
-          roomId: currentRoomId,
-        })
-      );
-    });
-
-    ws.addEventListener('message', event => {
-      try {
-        const message = JSON.parse(event.data);
-
-        switch (message.type) {
-          case 'stateUpdate':
-            handleStateUpdate(message);
-            break;
-          default:
-            console.log('Unknown message type:', message.type);
-        }
-      } catch (e) {
-        console.error('Error parsing message:', e);
-      }
-    });
-
-    ws.addEventListener('error', error => {
-      console.error('WebSocket error:', error);
-      updateConnectionStatus(false);
-      showToast('Tenging tapaðist - reynum aftur...');
-    });
-
-    ws.addEventListener('close', () => {
-      console.log('WebSocket disconnected');
-      updateConnectionStatus(false);
-      // Attempt reconnect
-      setTimeout(initWebSocket, 3000);
-    });
-  } catch (e) {
-    console.error('Failed to create WebSocket:', e);
-    showToast('Gat ekki tengst server!');
-  }
+  // Tenging, biðröð, staðfestingar og heartbeat eru í connection.js
+  initConnection();
 }
 
 // ===== EVENT LISTENERS =====

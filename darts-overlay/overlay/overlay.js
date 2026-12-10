@@ -40,6 +40,10 @@ let updateTimer = null;
 let reconnectDelay = 1000;
 let reconnectTimer = null;
 const MAX_RECONNECT_DELAY = 10000;
+const HEARTBEAT_MS = 20000;
+const PONG_TIMEOUT_MS = 8000;
+let heartbeatTimer = null;
+let pongTimer = null;
 const elementCache = {};
 
 function getEl(id) {
@@ -132,28 +136,102 @@ function scheduleStateUpdate(newState) {
 /**
  * Initialize WebSocket connection and set up event listeners
  */
+function stopHeartbeat() {
+  clearInterval(heartbeatTimer);
+  clearTimeout(pongTimer);
+  heartbeatTimer = null;
+  pongTimer = null;
+}
+
+// Senda ping reglulega: heldur tengingunni lifandi gegnum Cloudflare og greinir dauða tengingu
+function startHeartbeat(socket) {
+  stopHeartbeat();
+  heartbeatTimer = setInterval(() => {
+    if (socket !== ws || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    try {
+      socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
+    } catch (e) {
+      reconnectNow();
+      return;
+    }
+    if (!pongTimer) {
+      pongTimer = setTimeout(() => {
+        pongTimer = null;
+        console.warn('No pong from server, reconnecting');
+        reconnectNow();
+      }, PONG_TIMEOUT_MS);
+    }
+  }, HEARTBEAT_MS);
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) {
+    return;
+  }
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    initWebSocket();
+  }, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 1.5, MAX_RECONNECT_DELAY);
+}
+
+// Henda dauðri tengingu og tengjast strax aftur
+function reconnectNow() {
+  const old = ws;
+  ws = null;
+  stopHeartbeat();
+  if (old) {
+    old.onopen = old.onmessage = old.onerror = old.onclose = null;
+    try {
+      old.close();
+    } catch (e) {
+      // ignore
+    }
+  }
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  setConnectionStatus('reconnecting');
+  initWebSocket();
+}
+
+/**
+ * Initialize WebSocket connection and set up event listeners
+ */
 function initWebSocket() {
   setConnectionStatus('connecting');
-  ws = new WebSocket(WS_URL);
+  let socket;
+  try {
+    socket = new WebSocket(WS_URL);
+  } catch (e) {
+    console.error('Failed to create WebSocket:', e);
+    setConnectionStatus('reconnecting');
+    scheduleReconnect();
+    return;
+  }
+  ws = socket;
 
-  ws.onopen = () => {
+  socket.onopen = () => {
+    if (socket !== ws) return;
     console.log('Connected to game server, joining room:', currentRoomId);
     setConnectionStatus('connected');
     reconnectDelay = 1000;
-    if (reconnectTimer) {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = null;
-    }
-    // Join room immediately upon connection
-    ws.send(
+    socket.send(
       JSON.stringify({
         type: 'join',
         roomId: currentRoomId,
       })
     );
+    startHeartbeat(socket);
   };
 
-  ws.onmessage = event => {
+  socket.onmessage = event => {
+    if (socket !== ws) return;
+    clearTimeout(pongTimer);
+    pongTimer = null;
     try {
       const message = JSON.parse(event.data);
       if (message.type === 'stateUpdate' && message.data) {
@@ -164,21 +242,17 @@ function initWebSocket() {
     }
   };
 
-  ws.onerror = error => {
+  socket.onerror = error => {
     console.error('WebSocket error:', error);
     setConnectionStatus('error');
   };
 
-  ws.onclose = () => {
+  socket.onclose = () => {
+    if (socket !== ws) return;
     console.log('Disconnected from server, retrying...');
+    stopHeartbeat();
     setConnectionStatus('reconnecting');
-    if (!reconnectTimer) {
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null;
-        initWebSocket();
-      }, reconnectDelay);
-      reconnectDelay = Math.min(reconnectDelay * 1.5, MAX_RECONNECT_DELAY);
-    }
+    scheduleReconnect();
   };
 }
 

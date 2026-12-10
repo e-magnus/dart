@@ -23,6 +23,9 @@
 <body>
     <!-- Toast notification -->
     <div id="toast" class="toast"></div>
+
+    <!-- Staða tengingar (sýnt þegar ótengt eða beðið eftir þjóni) -->
+    <div id="sync-banner" class="sync-banner" role="status" aria-live="polite" hidden></div>
     
     <!-- Leg Win Modal -->
     <div id="legWinModal" class="modal">
@@ -254,6 +257,9 @@
     <!-- Game State Management -->
     <script src="/control/gameState.js"></script>
     
+    <!-- Connection: queue, acks, heartbeat, reconnect -->
+    <script src="/control/connection.js"></script>
+
     <!-- Event Handlers -->
     <script src="/control/handlers.js"></script>
     

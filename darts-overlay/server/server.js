@@ -4,7 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const messageHandlers = require('./messageHandlers');
 
-const PORT = 8080;
+const DEFAULT_PORT = Number(process.env.PORT) || 8080;
+const HEARTBEAT_INTERVAL_MS = 25000; // Cloudflare lokar hljóðum WebSocket eftir ~100 s
+const MAX_PROCESSED_IDS = 500; // Hve mörg msgId hvert herbergi man (til að hunsa tvítekningar)
+const MAX_ROOM_ID_LENGTH = 32;
+const MAX_NAME_LENGTH = 40;
+const MAX_ROUND_SCORE = 180;
 
 // Load checkouts table
 let checkoutsTable = {};
@@ -17,8 +22,10 @@ try {
   checkoutsTable = {};
 }
 
-// Game state - now organized by room
+// Game state - organized by room
 const rooms = new Map();
+// Processed client message ids per room: roomId -> { set: Set, order: [] }
+const processedIds = new Map();
 
 // Create default initial game state
 function createInitialGameState(playerCount = 2) {
@@ -53,18 +60,38 @@ function createInitialGameState(playerCount = 2) {
   };
 }
 
-// Get or create room
-function getOrCreateRoom(roomId) {
-  if (!roomId || roomId === 'undefined') {
-    roomId = 'default';
-  }
+function isValidState(state) {
+  return !!state && Array.isArray(state.players) && state.players.length > 0;
+}
 
-  if (!rooms.has(roomId)) {
+function normalizeRoomId(roomId) {
+  if (typeof roomId !== 'string' || !roomId || roomId === 'undefined') {
+    return 'default';
+  }
+  return roomId.slice(0, MAX_ROOM_ID_LENGTH);
+}
+
+// Get or create room. A broken room (e.g. undefined state) is rebuilt instead of crashing forever.
+function getOrCreateRoom(roomId) {
+  roomId = normalizeRoomId(roomId);
+
+  if (!isValidState(rooms.get(roomId))) {
+    if (rooms.has(roomId)) {
+      console.error(`Room ${roomId} had invalid state, rebuilding`);
+    }
     rooms.set(roomId, createInitialGameState());
     console.log(`Created new room: ${roomId}`);
   }
 
   return rooms.get(roomId);
+}
+
+// Replace a room's state, but never with something invalid
+function setRoomState(roomId, newState) {
+  if (!isValidState(newState)) {
+    throw new Error('Refusing to store invalid room state');
+  }
+  rooms.set(normalizeRoomId(roomId), newState);
 }
 
 function computeAverage(player) {
@@ -80,61 +107,126 @@ function updatePlayerAverages(gameState) {
   });
 }
 
-// Serve static files
-const server = http.createServer((req, res) => {
-  // Parse URL and remove query string
-  let filePath = req.url.split('?')[0]; // Remove query string
+function getActiveIndex(gameState) {
+  return gameState.players.findIndex(p => p.isActive);
+}
+
+// Make sure exactly one player is active (unless in bull-up, where none is)
+function ensureActivePlayer(gameState) {
+  if (gameState.bullUpPhase) {
+    return;
+  }
+  if (getActiveIndex(gameState) === -1) {
+    gameState.players[0].isActive = true;
+  }
+}
+
+// ===== INPUT VALIDATION =====
+
+function toInt(value) {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return Number.isInteger(n) ? n : null;
+}
+
+function resolvePlayerIndex(gameState, value) {
+  if (value === undefined || value === null) {
+    const active = getActiveIndex(gameState);
+    return active >= 0 ? active : null;
+  }
+  const idx = toInt(value);
+  if (idx === null || idx < 0 || idx >= gameState.players.length) {
+    return null;
+  }
+  return idx;
+}
+
+function resolveDartCount(value) {
+  const darts = toInt(value);
+  if (darts === null) {
+    return 3;
+  }
+  return Math.min(3, Math.max(1, darts));
+}
+
+// ===== STATIC FILES =====
+
+const contentTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+const staticRoot = path.join(__dirname, '..');
+
+function handleHttpRequest(req, res) {
+  let filePath = req.url.split('?')[0];
+
+  if (filePath === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('ok\n');
+    return;
+  }
+
   filePath = filePath === '/' ? '/control/control.html' : filePath;
 
+  let decoded;
+  try {
+    decoded = decodeURIComponent(filePath);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad Request\n');
+    return;
+  }
+
   // Security: prevent directory traversal
-  if (filePath.includes('..')) {
+  const resolved = path.join(staticRoot, decoded);
+  if (decoded.includes('..') || !resolved.startsWith(staticRoot)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden\n');
     return;
   }
 
-  // Map URL to file path
-  filePath = path.join(__dirname, '..', filePath);
-
-  // Read and serve file
-  fs.readFile(filePath, (err, data) => {
+  fs.readFile(resolved, (err, data) => {
     if (err) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('404 Not Found\n');
       return;
     }
 
-    // Determine content type
-    const ext = path.extname(filePath).toLowerCase();
-    const contentTypes = {
-      '.html': 'text/html',
-      '.js': 'application/javascript',
-      '.css': 'text/css',
-      '.json': 'application/json',
-      '.png': 'image/png',
-      '.jpg': 'image/jpeg',
-      '.gif': 'image/gif',
-      '.svg': 'image/svg+xml',
-    };
-
-    const contentType = contentTypes[ext] || 'text/plain';
-    res.writeHead(200, { 'Content-Type': contentType });
+    const ext = path.extname(resolved).toLowerCase();
+    res.writeHead(200, { 'Content-Type': contentTypes[ext] || 'text/plain' });
     res.end(data);
   });
-});
+}
 
-// Create WebSocket server
+// ===== WEBSOCKET =====
+
 const wss = new WebSocket.Server({ noServer: true });
 
-// Broadcast state to all connected clients in the same room
-function broadcast(roomId) {
-  const gameState = getOrCreateRoom(roomId);
-  updatePlayerAverages(gameState);
+function safeSend(client, payload) {
+  if (client.readyState !== WebSocket.OPEN) {
+    return;
+  }
+  try {
+    client.send(typeof payload === 'string' ? payload : JSON.stringify(payload));
+  } catch (e) {
+    console.error('Send failed:', e.message);
+  }
+}
 
-  const activeIndex = gameState.players.findIndex(p => p.isActive);
+function buildStatePayload(gameState) {
+  updatePlayerAverages(gameState);
+  const activeIndex = getActiveIndex(gameState);
   const activePlayer = activeIndex >= 0 ? gameState.players[activeIndex] : null;
 
-  const stateWithCheckout = {
+  return {
     ...gameState,
     checkoutSuggestion: activePlayer ? getCheckoutSuggestion(activePlayer.score) : null,
     legWin: gameState.lastLegWinner !== null,
@@ -144,15 +236,17 @@ function broadcast(roomId) {
     setWinner: gameState.lastSetWinner,
     gameWinner: gameState.lastGameWinner,
   };
+}
+
+// Broadcast state to all connected clients in the same room
+function broadcast(roomId) {
+  roomId = normalizeRoomId(roomId);
+  const gameState = getOrCreateRoom(roomId);
+  const message = JSON.stringify({ type: 'stateUpdate', data: buildStatePayload(gameState) });
 
   wss.clients.forEach(client => {
-    if (client.readyState === WebSocket.OPEN && client.roomId === roomId) {
-      client.send(
-        JSON.stringify({
-          type: 'stateUpdate',
-          data: stateWithCheckout,
-        })
-      );
+    if (client.roomId === roomId) {
+      safeSend(client, message);
     }
   });
 
@@ -162,21 +256,25 @@ function broadcast(roomId) {
   gameState.lastGameWinner = null;
 }
 
+function sendStateTo(ws, roomId) {
+  const gameState = getOrCreateRoom(roomId);
+  const payload = buildStatePayload(gameState);
+  // A single client catching up should not replay win animations
+  payload.legWin = false;
+  payload.setWin = false;
+  payload.gameWin = false;
+  safeSend(ws, { type: 'stateUpdate', data: payload });
+}
+
 function broadcastEvents(roomId, events) {
   if (!events || events.length === 0) {
     return;
   }
+  roomId = normalizeRoomId(roomId);
 
   wss.clients.forEach(client => {
-    if (client.readyState === WebSocket.OPEN && client.roomId === roomId) {
-      events.forEach(event => {
-        client.send(
-          JSON.stringify({
-            type: 'event',
-            data: event,
-          })
-        );
-      });
+    if (client.roomId === roomId) {
+      events.forEach(event => safeSend(client, { type: 'event', data: event }));
     }
   });
 }
@@ -189,21 +287,22 @@ function getCheckoutSuggestion(score) {
   return checkoutsTable[score] || null;
 }
 
-// Validate score (no bust: score >= 0, no = 1)
-function isValidScore(currentScore, deduction) {
-  const newScore = currentScore - deduction;
-  return newScore >= 0 && newScore !== 1;
-}
+// ===== GAME ACTIONS =====
 
 // Handle player input
 function addScore(roomId, playerIndex, scoreValue, dartCount = 3) {
   const gameState = getOrCreateRoom(roomId);
   const player = gameState.players[playerIndex];
+  if (!player) {
+    return { success: false, reason: 'invalid player' };
+  }
+  if (gameState.gameOver) {
+    return { success: false, reason: 'game over' };
+  }
   const newScore = player.score - scoreValue;
 
   // Bust detection
   if (newScore < 0 || newScore === 1) {
-    // Bust - score stays same, switch player
     player.dartsThrown += dartCount;
     gameState.history.push({
       timestamp: Date.now(),
@@ -219,12 +318,8 @@ function addScore(roomId, playerIndex, scoreValue, dartCount = 3) {
     return { success: false, reason: 'bust' };
   }
 
-  // Check for leg win (exact checkout)
+  // Leg win (exact checkout). Double-out is validated client-side.
   if (newScore === 0) {
-    // In darts, you MUST finish with a DOUBLE
-    // Only validate if the last dart in the round must be double
-    // For now, we'll check this in control.js client-side
-
     player.score = newScore;
     player.legs++;
     player.totalScored += scoreValue;
@@ -240,7 +335,6 @@ function addScore(roomId, playerIndex, scoreValue, dartCount = 3) {
       afterScore: 0,
     });
 
-    // Check if match is won (legs >= firstTo)
     if (player.legs >= gameState.firstTo) {
       gameState.gameOver = true;
       gameState.winner = playerIndex;
@@ -249,18 +343,14 @@ function addScore(roomId, playerIndex, scoreValue, dartCount = 3) {
       return { success: true, legWin: true, gameWin: true };
     }
 
-    // Leg won but match not won yet
-    // Loser of leg starts next leg
     switchPlayerAfterLegWin(gameState, playerIndex);
-
-    // Reset scores for next leg
     gameState.players.forEach(p => (p.score = gameState.startScore || 501));
 
     broadcast(roomId);
     return { success: true, legWin: true, gameWin: false };
   }
 
-  // Regular score (not a bust, not a leg win)
+  // Regular score
   player.score = newScore;
   player.totalScored += scoreValue;
   player.dartsThrown += dartCount;
@@ -282,6 +372,9 @@ function addScore(roomId, playerIndex, scoreValue, dartCount = 3) {
 function addBust(roomId, playerIndex, dartCount = 3) {
   const gameState = getOrCreateRoom(roomId);
   const player = gameState.players[playerIndex];
+  if (!player) {
+    return { success: false, reason: 'invalid player' };
+  }
   player.dartsThrown += dartCount;
 
   gameState.history.push({
@@ -306,7 +399,7 @@ function switchPlayer(gameState) {
     return;
   }
 
-  const activeIndex = gameState.players.findIndex(p => p.isActive);
+  const activeIndex = getActiveIndex(gameState);
   if (activeIndex !== -1) {
     gameState.players[activeIndex].isActive = false;
   }
@@ -316,7 +409,7 @@ function switchPlayer(gameState) {
 }
 
 // Determine who goes first in next leg (alternates between players)
-function switchPlayerAfterLegWin(gameState, legWinnerIndex) {
+function switchPlayerAfterLegWin(gameState) {
   const playerCount = gameState.players.length;
   if (playerCount === 0) {
     return;
@@ -331,7 +424,6 @@ function switchPlayerAfterLegWin(gameState, legWinnerIndex) {
     player.isActive = index === startIndex;
   });
 
-  // Rotate for next leg
   gameState.nextLegStartPlayer = (startIndex + 1) % playerCount;
 }
 
@@ -340,52 +432,53 @@ function undo(roomId) {
   const gameState = getOrCreateRoom(roomId);
 
   if (gameState.history.length === 0) {
-    console.log('No history to undo');
-    return { success: false };
+    return { success: false, reason: 'no history' };
   }
 
   const lastAction = gameState.history.pop();
-  console.log('Undoing action:', JSON.stringify(lastAction, null, 2));
-
   const player = gameState.players[lastAction.player];
+  if (!player) {
+    broadcast(roomId);
+    return { success: false, reason: 'invalid history entry' };
+  }
 
-  // Restore score
   player.score = lastAction.beforeScore;
-  console.log(
-    `Player ${lastAction.player} score restored from ${lastAction.afterScore} to ${player.score}`
-  );
 
-  // Revert darts thrown
   if (lastAction.darts) {
-    const oldDarts = player.dartsThrown;
     player.dartsThrown = Math.max(0, player.dartsThrown - lastAction.darts);
-    console.log(
-      `Player ${lastAction.player} darts: ${oldDarts} - ${lastAction.darts} = ${player.dartsThrown}`
-    );
   }
 
   // Revert total scored (but not for bust since no score was added)
   if (lastAction.action !== 'bust' && lastAction.score) {
-    const oldTotal = player.totalScored;
     player.totalScored = Math.max(0, player.totalScored - lastAction.score);
-    console.log(
-      `Player ${lastAction.player} totalScored: ${oldTotal} - ${lastAction.score} = ${player.totalScored}`
-    );
   }
 
-  // Handle leg win undo
   if (lastAction.action === 'legWin') {
     player.legs = Math.max(0, player.legs - 1);
     gameState.gameOver = false;
     gameState.winner = null;
-    console.log(`Leg win undone, player ${lastAction.player} legs now: ${player.legs}`);
+    // A leg win reset everyone else's score; restore it from the history of the undone leg
+    gameState.players.forEach((p, index) => {
+      if (index === lastAction.player) {
+        return;
+      }
+      for (let i = gameState.history.length - 1; i >= 0; i--) {
+        const entry = gameState.history[i];
+        if (entry.action === 'legWin') {
+          break;
+        }
+        if (entry.player === index) {
+          p.score = entry.afterScore;
+          return;
+        }
+      }
+      p.score = gameState.startScore || 501;
+    });
   }
 
-  // Restore active player state
-  const activeIndex = gameState.players.findIndex(p => p.isActive);
-  gameState.players[activeIndex].isActive = false;
-  gameState.players[lastAction.player].isActive = true;
-  console.log(`Active player switched from ${activeIndex} to ${lastAction.player}`);
+  gameState.players.forEach((p, index) => {
+    p.isActive = index === lastAction.player;
+  });
 
   broadcast(roomId);
   return { success: true };
@@ -396,53 +489,29 @@ function resetGame(roomId, playerCount = null) {
   const gameState = getOrCreateRoom(roomId);
   const desiredPlayerCount = Math.max(
     1,
-    Math.min(4, Number(playerCount) || gameState.players.length)
+    Math.min(4, toInt(playerCount) || gameState.players.length)
   );
 
-  // If player count changes, rebuild state with correct number of players
   if (desiredPlayerCount !== gameState.players.length) {
     const newState = createInitialGameState(desiredPlayerCount);
     newState.firstTo = gameState.firstTo || 3;
     newState.startScore = gameState.startScore || 501;
-    rooms.set(roomId, newState);
+    newState.players.forEach(p => (p.score = newState.startScore));
+    setRoomState(roomId, newState);
     broadcast(roomId);
     return { success: true };
   }
 
   const startScore = gameState.startScore || 501;
+  const newState = createInitialGameState(gameState.players.length);
+  newState.firstTo = gameState.firstTo;
+  newState.startScore = startScore;
+  newState.players.forEach((p, i) => {
+    p.name = gameState.players[i].name;
+    p.score = startScore;
+  });
 
-  // Create players array dynamically based on current player count
-  const players = [];
-  for (let i = 0; i < gameState.players.length; i++) {
-    players.push({
-      name: gameState.players[i].name,
-      score: startScore,
-      legs: 0,
-      sets: 0,
-      isActive: i === 0,
-      dartsThrown: 0,
-      totalScored: 0,
-      average: 0,
-    });
-  }
-
-  const newState = {
-    players: players,
-    playerCount: gameState.players.length,
-    firstTo: gameState.firstTo,
-    startScore: startScore,
-    history: [],
-    gameOver: false,
-    winner: null,
-    lastLegWinner: null,
-    lastSetWinner: null,
-    lastGameWinner: null,
-    nextLegStartPlayer: players.length > 1 ? 1 : 0, // Reset so next player starts leg 2 after player 0 starts leg 1
-    bullUpPhase: false,
-    bullUpScores: [],
-  };
-
-  rooms.set(roomId, newState);
+  setRoomState(roomId, newState);
   broadcast(roomId);
   return { success: true };
 }
@@ -450,38 +519,40 @@ function resetGame(roomId, playerCount = null) {
 // Update player name
 function updatePlayerName(roomId, playerIndex, newName) {
   const gameState = getOrCreateRoom(roomId);
+  const idx = toInt(playerIndex);
 
-  if (playerIndex >= 0 && playerIndex < gameState.players.length) {
-    gameState.players[playerIndex].name = newName;
+  if (idx !== null && idx >= 0 && idx < gameState.players.length) {
+    const name = String(newName == null ? '' : newName)
+      .trim()
+      .slice(0, MAX_NAME_LENGTH);
+    gameState.players[idx].name = name || `Leikmaður ${idx + 1}`;
     broadcast(roomId);
     return { success: true };
   }
-  return { success: false };
+  return { success: false, reason: 'invalid player' };
 }
 
 // Update first-to value (only if game is not in progress)
 function updateFirstTo(roomId, value) {
   const gameState = getOrCreateRoom(roomId);
-  const val = parseInt(value);
+  const val = toInt(value);
 
-  // Only allow changes if no legs have been played yet (fresh game)
   if (gameState.players.some(player => player.legs > 0)) {
-    // Game in progress, don't allow changes
     return { success: false, reason: 'Game in progress' };
   }
 
-  if (val > 0 && val <= 20) {
+  if (val !== null && val > 0 && val <= 20) {
     gameState.firstTo = val;
     broadcast(roomId);
     return { success: true };
   }
-  return { success: false };
+  return { success: false, reason: 'invalid value' };
 }
 
 // Update game type (501 vs 301)
 function updateGameType(roomId, gameType) {
   const gameState = getOrCreateRoom(roomId);
-  const type = parseInt(gameType);
+  const type = toInt(gameType);
 
   if (type === 301 || type === 501) {
     gameState.startScore = type;
@@ -496,161 +567,245 @@ function updateGameType(roomId, gameType) {
     broadcast(roomId);
     return { success: true };
   }
-  return { success: false };
+  return { success: false, reason: 'invalid game type' };
 }
 
-// WebSocket message handling
+function startBullUp(roomId) {
+  const currentState = getOrCreateRoom(roomId);
+  const { gameState: newState, events } = messageHandlers.handleStartBullUp(currentState);
+  setRoomState(roomId, newState);
+  broadcastEvents(roomId, events);
+  broadcast(roomId);
+  return { success: true };
+}
+
+function bullUpThrow(roomId, playerIndex, score) {
+  const currentState = getOrCreateRoom(roomId);
+  const idx = resolvePlayerIndex(currentState, playerIndex);
+  if (idx === null || toInt(score) === null) {
+    return { success: false, reason: 'invalid input' };
+  }
+  const { gameState: newState, events } = messageHandlers.handleBullUpThrow(
+    currentState,
+    idx,
+    toInt(score)
+  );
+  setRoomState(roomId, newState);
+  ensureActivePlayer(newState);
+  broadcastEvents(roomId, events);
+  broadcast(roomId);
+  return { success: true };
+}
+
+// ===== MESSAGE DISPATCH =====
+
+// Remember processed msgIds so a re-sent message (after reconnect) is not applied twice
+function wasProcessed(roomId, msgId) {
+  const entry = processedIds.get(roomId);
+  return !!entry && entry.set.has(msgId);
+}
+
+function markProcessed(roomId, msgId) {
+  let entry = processedIds.get(roomId);
+  if (!entry) {
+    entry = { set: new Set(), order: [] };
+    processedIds.set(roomId, entry);
+  }
+  entry.set.add(msgId);
+  entry.order.push(msgId);
+  if (entry.order.length > MAX_PROCESSED_IDS) {
+    entry.set.delete(entry.order.shift());
+  }
+}
+
+// Apply one game-changing message. Returns { success, reason? }.
+function applyAction(roomId, message) {
+  switch (message.type) {
+    case 'score': {
+      const gameState = getOrCreateRoom(roomId);
+      const playerIndex = resolvePlayerIndex(gameState, message.playerIndex);
+      const value = toInt(message.value);
+      if (playerIndex === null || value === null || value < 0 || value > MAX_ROUND_SCORE) {
+        return { success: false, reason: 'invalid score' };
+      }
+      const result = addScore(roomId, playerIndex, value, resolveDartCount(message.darts));
+      // A bust is still a successfully applied action
+      return result.reason === 'bust' ? { success: true, bust: true } : result;
+    }
+
+    case 'bust': {
+      const gameState = getOrCreateRoom(roomId);
+      const playerIndex = resolvePlayerIndex(gameState, message.playerIndex);
+      if (playerIndex === null) {
+        return { success: false, reason: 'invalid player' };
+      }
+      return addBust(roomId, playerIndex, resolveDartCount(message.darts));
+    }
+
+    case 'switchPlayer':
+      switchPlayer(getOrCreateRoom(roomId));
+      broadcast(roomId);
+      return { success: true };
+
+    case 'undo':
+      return undo(roomId);
+
+    case 'resetGame':
+      return resetGame(roomId, message.playerCount);
+
+    case 'updateName':
+      return updatePlayerName(roomId, message.playerIndex, message.name);
+
+    case 'updateFirstTo':
+      return updateFirstTo(roomId, message.value);
+
+    case 'updateGameType':
+      return updateGameType(roomId, message.gameType);
+
+    case 'startBullUp':
+      return startBullUp(roomId);
+
+    case 'bullUpThrow':
+      return bullUpThrow(roomId, message.playerIndex, message.score);
+
+    default:
+      return { success: false, reason: `unknown message type: ${message.type}` };
+  }
+}
+
+function handleMessage(ws, data) {
+  let message;
+  try {
+    message = JSON.parse(data);
+  } catch (e) {
+    return;
+  }
+  if (!message || typeof message !== 'object') {
+    return;
+  }
+
+  // Application-level heartbeat (lets the browser detect a dead connection)
+  if (message.type === 'ping') {
+    safeSend(ws, { type: 'pong', t: message.t });
+    return;
+  }
+
+  const roomId = normalizeRoomId(message.roomId);
+  ws.roomId = roomId;
+
+  if (message.type === 'join' || message.type === 'getState') {
+    try {
+      sendStateTo(ws, roomId);
+    } catch (e) {
+      console.error('Failed to send state:', e);
+    }
+    return;
+  }
+
+  const msgId = typeof message.msgId === 'string' ? message.msgId.slice(0, 64) : null;
+
+  // Already applied (client re-sent after a reconnect): just acknowledge again
+  if (msgId && wasProcessed(roomId, msgId)) {
+    sendStateTo(ws, roomId);
+    safeSend(ws, { type: 'ack', msgId, success: true, duplicate: true });
+    return;
+  }
+
+  let result;
+  try {
+    result = applyAction(roomId, message);
+  } catch (e) {
+    console.error('Message handling error:', e);
+    result = { success: false, reason: 'server error' };
+  }
+
+  if (msgId) {
+    markProcessed(roomId, msgId);
+    safeSend(ws, {
+      type: 'ack',
+      msgId,
+      success: !!(result && result.success),
+      reason: result && result.reason,
+    });
+  }
+}
+
 wss.on('connection', ws => {
-  console.log('Client connected');
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
 
   ws.on('message', data => {
+    ws.isAlive = true;
     try {
-      const message = JSON.parse(data);
-      const roomId = message.roomId || 'default';
-
-      // Store room ID with WebSocket connection
-      ws.roomId = roomId;
-
-      console.log(`Message received in room ${roomId}:`, message.type);
-
-      switch (message.type) {
-        case 'join': {
-          // Client is joining a room - send initial state
-          const gameState = getOrCreateRoom(roomId);
-          ws.send(
-            JSON.stringify({
-              type: 'stateUpdate',
-              data: {
-                ...gameState,
-                checkoutSuggestion: getCheckoutSuggestion(
-                  gameState.players[gameState.players.findIndex(p => p.isActive)].score
-                ),
-              },
-            })
-          );
-          break;
-        }
-
-        case 'score':
-          console.log(
-            'Processing score:',
-            message.playerIndex,
-            message.value,
-            'darts:',
-            message.darts
-          );
-          addScore(
-            roomId,
-            message.playerIndex !== undefined
-              ? message.playerIndex
-              : getOrCreateRoom(roomId).players.findIndex(p => p.isActive),
-            message.value,
-            message.darts || 3
-          );
-          break;
-
-        case 'bust':
-          addBust(
-            roomId,
-            message.playerIndex !== undefined
-              ? message.playerIndex
-              : getOrCreateRoom(roomId).players.findIndex(p => p.isActive),
-            message.darts || 3
-          );
-          break;
-
-        case 'switchPlayer':
-          switchPlayer(getOrCreateRoom(roomId));
-          broadcast(roomId);
-          break;
-
-        case 'undo':
-          undo(roomId);
-          break;
-
-        case 'resetGame':
-          resetGame(roomId, message.playerCount);
-          break;
-
-        case 'updateName':
-          updatePlayerName(roomId, message.playerIndex, message.name);
-          break;
-
-        case 'updateFirstTo':
-          updateFirstTo(roomId, message.value);
-          break;
-
-        case 'updateGameType':
-          updateGameType(roomId, message.gameType);
-          break;
-
-        case 'startBullUp': {
-          const currentState = getOrCreateRoom(roomId);
-          const { newState, events } = messageHandlers.handleStartBullUp(currentState);
-          rooms.set(roomId, newState);
-          broadcastEvents(roomId, events);
-          broadcast(roomId);
-          break;
-        }
-
-        case 'bullUpThrow': {
-          const currentState = getOrCreateRoom(roomId);
-          const { newState, events } = messageHandlers.handleBullUpThrow(
-            currentState,
-            message.playerIndex,
-            message.score
-          );
-          rooms.set(roomId, newState);
-          broadcastEvents(roomId, events);
-          broadcast(roomId);
-          break;
-        }
-
-        case 'getState': {
-          const state = getOrCreateRoom(roomId);
-          const activeIndex = state.players.findIndex(p => p.isActive);
-          const activePlayer = activeIndex >= 0 ? state.players[activeIndex] : null;
-          ws.send(
-            JSON.stringify({
-              type: 'stateUpdate',
-              data: {
-                ...state,
-                checkoutSuggestion: activePlayer ? getCheckoutSuggestion(activePlayer.score) : null,
-              },
-            })
-          );
-          break;
-        }
-
-        default:
-          console.log('Unknown message type:', message.type);
-      }
+      handleMessage(ws, data);
     } catch (e) {
-      console.error('Message handling error:', e);
+      console.error('Unexpected message error:', e);
     }
   });
 
-  ws.on('close', () => {
-    console.log('Client disconnected');
-  });
-
   ws.on('error', error => {
-    console.error('WebSocket error:', error);
+    console.error('WebSocket error:', error.message);
   });
 });
 
-// Handle HTTP upgrade for WebSocket
-server.on('upgrade', (request, socket, head) => {
-  wss.handleUpgrade(request, socket, head, ws => {
-    wss.emit('connection', ws, request);
+// Protocol-level heartbeat: drop connections that stopped answering, and keep proxies from idling out
+function heartbeat() {
+  wss.clients.forEach(ws => {
+    if (ws.isAlive === false) {
+      ws.terminate();
+      return;
+    }
+    ws.isAlive = false;
+    try {
+      ws.ping();
+    } catch (e) {
+      ws.terminate();
+    }
   });
+}
+
+// ===== START =====
+
+function start(port = DEFAULT_PORT) {
+  const server = http.createServer(handleHttpRequest);
+
+  server.on('upgrade', (request, socket, head) => {
+    wss.handleUpgrade(request, socket, head, ws => {
+      wss.emit('connection', ws, request);
+    });
+  });
+
+  const heartbeatTimer = setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
+  server.on('close', () => clearInterval(heartbeatTimer));
+
+  return new Promise(resolve => {
+    server.listen(port, '0.0.0.0', () => {
+      const actualPort = server.address().port;
+      console.log(`Darts Overlay Server running on port ${actualPort}`);
+      resolve({
+        server,
+        port: actualPort,
+        close: () =>
+          new Promise(done => {
+            wss.clients.forEach(ws => ws.terminate());
+            server.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+process.on('uncaughtException', err => {
+  console.error('Uncaught exception (server keeps running):', err);
+});
+process.on('unhandledRejection', err => {
+  console.error('Unhandled rejection (server keeps running):', err);
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  const localhost = `ws://127.0.0.1:${PORT}`;
-  const network = `ws://0.0.0.0:${PORT}`;
-  console.log('Darts Overlay Server running');
-  console.log(`  Local:    ${localhost}`);
-  console.log(`  Network:  ${network}`);
-  console.log('Press Ctrl+C to stop');
-});
+if (require.main === module) {
+  start();
+}
+
+module.exports = { start, rooms, heartbeat, getOrCreateRoom };

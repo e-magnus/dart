@@ -1750,3 +1750,28 @@ html, body {
         opacity: 1;
     }
 }
+
+/* === SYNC BANNER (tenging / bið eftir þjóni) === */
+.sync-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 3000;
+    padding: 10px 16px;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    text-align: center;
+    font-weight: 600;
+    font-size: 15px;
+    color: #ffffff;
+    background: #b42318;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+
+.sync-banner[data-level="waiting"] {
+    background: #b54708;
+}
+
+.sync-banner[hidden] {
+    display: none;
+}

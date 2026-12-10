@@ -3,6 +3,8 @@ const { handleNumberInput, submitRound } = require('../handlers.js');
 describe('Game rules - invalid double finish bust', () => {
   beforeEach(() => {
     global.currentDarts = [];
+    global.gameState = { players: [], bullUpPhase: false };
+    global.addScoreToHistory = jest.fn();
 
     global.getCurrentDartCount = jest.fn(() => 1);
     global.getCurrentMultiplier = jest.fn(() => 1);
@@ -34,6 +36,8 @@ describe('Game rules - invalid double finish bust', () => {
 describe('Game rules - bust on score 1', () => {
   beforeEach(() => {
     global.currentDarts = [{ value: 20, multiplier: 1 }];
+    global.gameState = { players: [], bullUpPhase: false };
+    global.addScoreToHistory = jest.fn();
 
     global.getCurrentDartCount = jest.fn(() => 3);
     global.getCurrentRoundScore = jest.fn(() => 31);
