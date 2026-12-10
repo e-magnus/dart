@@ -152,14 +152,20 @@ function attachEventListeners() {
       const gameType = document.querySelector('input[name="game-type"]:checked').value;
       const firstTo = parseInt(document.getElementById('first-to-input').value);
       const gummiLilliEnabled = document.getElementById('gummi-lilli-checkbox')?.checked || false;
+      const outMode = document.querySelector('input[name="out-mode"]:checked')?.value || 'double';
 
-      if (handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled)) {
+      if (handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled, outMode)) {
         closeSettings();
         updateUI();
         updateGummiLilliAdvice(); // Update advice display
       }
     });
   }
+
+  // Útgangsregla: uppfæra skýringu þegar valið breytist
+  document.querySelectorAll('input[name="out-mode"]').forEach(radio => {
+    radio.addEventListener('change', updateOutModeHint);
+  });
 
   // Player count radios
   const playerCountRadios = document.querySelectorAll('input[name="player-count"]');

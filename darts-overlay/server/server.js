@@ -150,6 +150,7 @@ function createInitialGameState(playerCount = 2) {
     playerCount,
     firstTo: 3,
     startScore: 501,
+    outMode: 'double', // 'double' | 'single' | 'master' (sjá shared/checkout.js)
     history: [],
     gameOver: false,
     winner: null,
@@ -336,7 +337,9 @@ function buildStatePayload(gameState) {
 
   return {
     ...gameState,
-    checkoutSuggestion: activePlayer ? getCheckoutSuggestion(activePlayer.score) : null,
+    checkoutSuggestion: activePlayer
+      ? getCheckoutSuggestion(activePlayer.score, gameState.outMode)
+      : null,
     legWin: gameState.lastLegWinner !== null,
     setWin: gameState.lastSetWinner !== null,
     gameWin: gameState.lastGameWinner !== null,
@@ -388,8 +391,8 @@ function broadcastEvents(roomId, events) {
 }
 
 // Get checkout suggestion for current score
-function getCheckoutSuggestion(score) {
-  return PilaCheckout.formatCheckout(score, 3) || null;
+function getCheckoutSuggestion(score, outMode) {
+  return PilaCheckout.formatCheckout(score, 3, outMode) || null;
 }
 
 // ===== GAME ACTIONS =====
@@ -406,8 +409,10 @@ function addScore(roomId, playerIndex, scoreValue, dartCount = 3) {
   }
   const newScore = player.score - scoreValue;
 
-  // Bust detection
-  if (newScore < 0 || newScore === 1) {
+  // Bust detection: undir 0, eða 1 þegar ekki má enda á einföldum
+  const isBust =
+    newScore < 0 || (newScore > 0 && newScore < PilaCheckout.minLeave(gameState.outMode));
+  if (isBust) {
     player.dartsThrown += dartCount;
     gameState.history.push({
       timestamp: Date.now(),
@@ -601,6 +606,7 @@ function resetGame(roomId, playerCount = null) {
     const newState = createInitialGameState(desiredPlayerCount);
     newState.firstTo = gameState.firstTo || 3;
     newState.startScore = gameState.startScore || 501;
+    newState.outMode = PilaCheckout.normalizeMode(gameState.outMode);
     newState.players.forEach(p => (p.score = newState.startScore));
     setRoomState(roomId, newState);
     broadcast(roomId);
@@ -611,6 +617,7 @@ function resetGame(roomId, playerCount = null) {
   const newState = createInitialGameState(gameState.players.length);
   newState.firstTo = gameState.firstTo;
   newState.startScore = startScore;
+  newState.outMode = PilaCheckout.normalizeMode(gameState.outMode);
   newState.players.forEach((p, i) => {
     p.name = gameState.players[i].name;
     p.score = startScore;
@@ -652,6 +659,20 @@ function updateFirstTo(roomId, value) {
     return { success: true };
   }
   return { success: false, reason: 'invalid value' };
+}
+
+// Útgangsregla (aðeins áður en leggur hefur unnist, eins og "leggir til sigurs")
+function updateOutMode(roomId, outMode) {
+  const gameState = getOrCreateRoom(roomId);
+  if (!PilaCheckout.OUT_MODES.includes(outMode)) {
+    return { success: false, reason: 'invalid out mode' };
+  }
+  if (gameState.players.some(player => player.legs > 0)) {
+    return { success: false, reason: 'Game in progress' };
+  }
+  gameState.outMode = outMode;
+  broadcast(roomId);
+  return { success: true };
 }
 
 // Update game type (501 vs 301)
@@ -766,6 +787,9 @@ function applyAction(roomId, message) {
 
     case 'updateGameType':
       return updateGameType(roomId, message.gameType);
+
+    case 'updateOutMode':
+      return updateOutMode(roomId, message.outMode);
 
     case 'startBullUp':
       return startBullUp(roomId);

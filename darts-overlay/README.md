@@ -145,6 +145,13 @@ Sýnir núverandi virkan leikmann, stig, legs unnið, og leikjarstöðu.
 
 ## Leikjareglur
 
+**Útgangur** (valið í „Nýr leikur“):
+- **Tvöfaldur** (sjálfgefið): enda á tvöföldum reit eða Bull (50). Staðan 1 er sprenging.
+- **Einfaldur**: má enda á hvaða reit sem er, líka 25 og einföldum. Staðan 1 er útgangur.
+- **Master**: enda á tvöföldum, þreföldum eða Bull (50). Staðan 1 er sprenging.
+
+Gummi Lilla, útgangsleiðin á yfirlaginu og bogey-tölurnar fylgja reglunni. Yfirlagið sýnir regluna í fyrirsögn ef hún er ekki tvöföld.
+
 **Darts 501:**
 
 - Leikmenn byrja með 501 stig

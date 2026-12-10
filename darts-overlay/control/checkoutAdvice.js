@@ -14,7 +14,13 @@ const PilaCheckoutEngine =
       ? require('../shared/checkout.js')
       : null;
 
-const BOGEY_NUMBERS_TEXT = '159, 162, 163, 165, 166, 168 og 169';
+// "159, 162 og 163"
+function listText(numbers) {
+  if (numbers.length <= 1) {
+    return numbers.join('');
+  }
+  return `${numbers.slice(0, -1).join(', ')} og ${numbers[numbers.length - 1]}`;
+}
 
 // "með einni pílu" (þágufall)
 function dartsWord(k) {
@@ -84,13 +90,33 @@ function doubleTip(d) {
   return `D${n} er oddatala: hittirðu einfaldan ${n} áttu oddatölu eftir og þarft eina pílu til að jafna.`;
 }
 
+// Af hverju er gott að enda á þessari pílu, miðað við útgangsreglu?
+function finishTip(d, mode) {
+  if (mode === 'double') {
+    return doubleTip(d);
+  }
+  const modeName = mode === 'single' ? 'einföldum útgangi' : 'master útgangi';
+  if (d.m === 1 && d.n !== 25) {
+    return `Í ${modeName} má enda á einföldum reit, og stóri einfaldi reiturinn er öruggasta skotmarkið.`;
+  }
+  if (d.m === 3) {
+    return `Í ${modeName} má enda á þreföldum, svo T${d.n} klárar beint.`;
+  }
+  if (d.n === 25) {
+    return d.m === 2
+      ? 'Bull (miðjan, 50) klárar beint.'
+      : `Í ${modeName} má enda á ytri miðjunni (25).`;
+  }
+  return `Í ${modeName} má líka enda á tvöföldum.`;
+}
+
 // Hvað gerist ef pílan lendir í einföldum reit í stað þess sem miðað var á?
-function missText(score, d, dartsAfter) {
+function missText(score, d, dartsAfter, mode) {
   if (d.m === 1 || d.n === 25) {
     return null;
   }
   const leave = score - d.n;
-  if (leave < 2) {
+  if (leave < PilaCheckoutEngine.minLeave(mode)) {
     return null;
   }
   const word = d.m === 3 ? 'þrefalds' : 'tvöfalds';
@@ -98,7 +124,7 @@ function missText(score, d, dartsAfter) {
   if (dartsAfter === 0) {
     return `${start}.`;
   }
-  const c = PilaCheckoutEngine.findCheckout(leave, dartsAfter);
+  const c = PilaCheckoutEngine.findCheckout(leave, dartsAfter, mode);
   if (c) {
     return `${start}, sem er enn útgangur: ${routeText(c)}.`;
   }
@@ -113,12 +139,17 @@ function missText(score, d, dartsAfter) {
  *   kind: 'finish' (næsta píla getur klárað), 'checkout' (leið út í umferðinni),
  *         'setup' (ekki hægt að klára, setja upp), 'score' (langt í útgang)
  */
-function getGummiAdvice(score, dartsLeft = 3) {
-  if (!PilaCheckoutEngine || !Number.isInteger(score) || score < 2) {
+function getGummiAdvice(score, dartsLeft = 3, outMode = 'double') {
+  if (!PilaCheckoutEngine || !Number.isInteger(score)) {
+    return null;
+  }
+  const mode = PilaCheckoutEngine.normalizeMode(outMode);
+  if (score < PilaCheckoutEngine.minLeave(mode)) {
     return null;
   }
   const k = Math.max(1, Math.min(3, Number(dartsLeft) || 3));
-  const checkout = PilaCheckoutEngine.findCheckout(score, k);
+  const maxOut = PilaCheckoutEngine.maxCheckout(mode);
+  const checkout = PilaCheckoutEngine.findCheckout(score, k, mode);
 
   // 1) Hægt að klára í þessari umferð
   if (checkout) {
@@ -130,8 +161,8 @@ function getGummiAdvice(score, dartsLeft = 3) {
       why.push(`Þú átt ${score} eftir: það er nákvæmlega ${describeDart(first)}.`);
       // Með aukapílur er gagnlegast að vita hvað gerist ef pílan lendir í einföldum;
       // með síðustu pílunni: af hverju þessi tvöfaldur er góður
-      const miss = k > 1 ? missText(score, first, k - 1) : null;
-      why.push(miss || doubleTip(first));
+      const miss = k > 1 ? missText(score, first, k - 1, mode) : null;
+      why.push(miss || finishTip(first, mode));
       return { kind: 'finish', route: checkout.labels, why };
     }
 
@@ -143,7 +174,7 @@ function getGummiAdvice(score, dartsLeft = 3) {
     if (first.m === 1 && first.n !== 25) {
       why.push('Einfaldi reiturinn er stór og auðvelt að hitta; óþarfi að taka áhættu á þreföldum.');
     } else {
-      const miss = missText(score, first, k - 1);
+      const miss = missText(score, first, k - 1, mode);
       if (miss) {
         why.push(miss);
       }
@@ -153,23 +184,25 @@ function getGummiAdvice(score, dartsLeft = 3) {
         `Leiðin þarf bara ${dartsAccusative(checkout.darts.length)} af ${countDative(k)}, svo þú átt aukatilraun á ${PilaCheckoutEngine.label(finalDart)} ef fyrsta tilraunin klikkar.`
       );
     } else {
-      why.push(doubleTip(finalDart));
+      why.push(finishTip(finalDart, mode));
     }
     return { kind: 'checkout', route: checkout.labels, why };
   }
 
   // 2) Ekki hægt að klára: setja upp fyrir næstu umferð eða skora
-  const plan = PilaCheckoutEngine.planSetup(score, k);
+  const plan = PilaCheckoutEngine.planSetup(score, k, mode);
   if (!plan) {
     return null;
   }
   const why = [];
 
-  if (plan.leave > 170) {
+  if (plan.leave > maxOut) {
     why.push('Of langt í útgang: nú snýst þetta um að skora sem mest. T20 gefur 60 stig.');
-    if (score <= 350) {
+    if (score <= maxOut + 180) {
       why.push(
-        `Markmiðið er að komast niður fyrir 170, en helst ekki á tölu sem ekki er hægt að klára (${BOGEY_NUMBERS_TEXT}).`
+        `Markmiðið er að komast niður fyrir ${maxOut}, en helst ekki á tölu sem ekki er hægt að klára (${listText(
+          PilaCheckoutEngine.bogeyNumbers(mode)
+        )}).`
       );
     } else {
       why.push('Ef aðrar pílur skyggja á T20 er T19 góður varakostur.');
@@ -177,28 +210,37 @@ function getGummiAdvice(score, dartsLeft = 3) {
     return { kind: 'score', route: [plan.labels[0]], why };
   }
 
-  if (score <= 170 && k === 3 && PilaCheckoutEngine.isBogey(score)) {
+  if (score <= maxOut && k === 3 && PilaCheckoutEngine.isBogey(score, mode)) {
     why.push(`${score} er „bogey“-tala: hana er ekki hægt að klára í einni umferð.`);
-  } else if (score <= 170) {
+  } else if (score <= maxOut) {
     why.push(`Ekki hægt að klára ${score} með ${dartsWord(k)}. Settu upp fyrir næstu umferð.`);
   } else {
-    why.push(`${score} er of hátt til að klára núna (útgangur er mögulegur frá 170).`);
+    why.push(`${score} er of hátt til að klára núna (útgangur er mögulegur frá ${maxOut}).`);
   }
 
-  const leaveRoute = routeText(plan.leaveCheckout);
+  let leaveRoute = routeText(plan.leaveCheckout);
+  if (leaveRoute === String(plan.leave)) {
+    leaveRoute = `einfaldur ${plan.leave}`; // "sem er 2" -> "sem er einfaldur 2"
+  }
   const oneDartLeave = plan.leaveCheckout && plan.leaveCheckout.darts.length === 1;
   why.push(
     `${plan.labels.join(' ')} skilur eftir ${plan.leave}${
-      leaveRoute ? `, sem er ${leaveRoute}${oneDartLeave ? ' (beint á tvöfaldan)' : ''}` : ''
+      leaveRoute
+        ? `, sem er ${leaveRoute}${oneDartLeave && mode === 'double' ? ' (beint á tvöfaldan)' : ''}`
+        : ''
     }.`
   );
   if (score <= 60) {
-    why.push('Passaðu að fara ekki niður í 1 eða lægra: þá er það sprenging (bust) og umferðin telst ekki.');
+    why.push(
+      mode === 'single'
+        ? 'Passaðu að fara ekki undir 0: þá er það sprenging (bust) og umferðin telst ekki.'
+        : 'Passaðu að fara ekki niður í 1 eða lægra: þá er það sprenging (bust) og umferðin telst ekki.'
+    );
   }
   return { kind: 'setup', route: plan.labels, why };
 }
 
 // Export for testing (Node.js environment)
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { getGummiAdvice, describeDart, describeTarget, doubleTip };
+  module.exports = { getGummiAdvice, describeDart, describeTarget, doubleTip, finishTip };
 }

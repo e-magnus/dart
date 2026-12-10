@@ -1821,3 +1821,9 @@ html, body {
     padding: 8px 15px;
     gap: 4px;
 }
+
+.settings-hint {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #555;
+}

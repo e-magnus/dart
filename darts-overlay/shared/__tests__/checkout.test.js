@@ -109,3 +109,44 @@ test('nágrannar á borðinu', () => {
   expect(P.neighbours(20)).toEqual([5, 1]);
   expect(P.neighbours(16)).toEqual([7, 8]);
 });
+
+describe('Útgangsreglur í vélinni', () => {
+  test.each(['single', 'master'])('%s: allar leiðir löglegar', mode => {
+    for (let k = 1; k <= 3; k++) {
+      for (let score = 1; score <= 180; score++) {
+        const c = P.findCheckout(score, k, mode);
+        if (!c) {
+          continue;
+        }
+        const total = c.darts.reduce((sum, d) => sum + d.n * d.m, 0);
+        expect(total).toBe(score);
+        expect(c.darts.length).toBeLessThanOrEqual(k);
+        expect(P.isFinishingDart(c.darts[c.darts.length - 1], mode)).toBe(true);
+      }
+    }
+  });
+
+  test('einfaldur útgangur: 1 og 20 klárast með einni pílu, 180 með þremur', () => {
+    expect(P.formatCheckout(1, 1, 'single')).toBe('1');
+    expect(P.formatCheckout(20, 1, 'single')).toBe('20');
+    expect(P.formatCheckout(180, 3, 'single')).toBe('T20 T20 T20');
+    expect(P.findCheckout(1, 3, 'double')).toBeNull();
+  });
+
+  test('master: þrefaldur klárar', () => {
+    expect(P.formatCheckout(60, 1, 'master')).toBe('T20');
+    expect(P.formatCheckout(60, 1, 'double')).toBe('');
+  });
+
+  test('bogey-tölur ráðast af reglu', () => {
+    expect(P.bogeyNumbers('double')).toEqual([159, 162, 163, 165, 166, 168, 169]);
+    expect(P.bogeyNumbers('single')).toContain(179);
+    expect(P.bogeyNumbers('single')).not.toContain(170);
+  });
+
+  test('óþekkt regla telst tvöföld', () => {
+    expect(P.normalizeMode('vitleysa')).toBe('double');
+    expect(P.formatCheckout(40, 3, undefined)).toBe('D20');
+  });
+});
+

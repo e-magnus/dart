@@ -215,6 +215,46 @@ describe('server.js yfir WebSocket', () => {
     c.close();
   });
 
+  test('einfaldur útgangur: staðan 1 er ekki sprenging og 1 klárar', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    expect((await c.action({ type: 'updateOutMode', outMode: 'single' })).success).toBe(true);
+    await c.action({ type: 'updateGameType', gameType: 301 });
+    await c.action({ type: 'score', playerIndex: 0, value: 180, darts: 3 }); // 121
+    await c.action({ type: 'score', playerIndex: 1, value: 0, darts: 3 });
+    await c.action({ type: 'score', playerIndex: 0, value: 120, darts: 3 }); // 1
+    expect(rooms.get(roomId).players[0].score).toBe(1);
+    await c.action({ type: 'score', playerIndex: 1, value: 0, darts: 3 });
+    await c.action({ type: 'score', playerIndex: 0, value: 1, darts: 1 });
+    expect(rooms.get(roomId).players[0].legs).toBe(1);
+    c.close();
+  });
+
+  test('tvöfaldur útgangur: staðan 1 er sprenging', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'updateGameType', gameType: 301 });
+    await c.action({ type: 'score', playerIndex: 0, value: 180, darts: 3 });
+    await c.action({ type: 'score', playerIndex: 1, value: 0, darts: 3 });
+    await c.action({ type: 'score', playerIndex: 0, value: 120, darts: 3 });
+    expect(rooms.get(roomId).players[0].score).toBe(121);
+    c.close();
+  });
+
+  test('útgangsregla: ógild hafnað, lifir nýjum leik, læst eftir unninn legg', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'updateOutMode', outMode: 'master' });
+    expect((await c.action({ type: 'updateOutMode', outMode: 'bull' })).success).toBe(false);
+    await c.action({ type: 'resetGame', playerCount: 3 });
+    expect(rooms.get(roomId).outMode).toBe('master');
+    rooms.get(roomId).players[0].legs = 1;
+    const ack = await c.action({ type: 'updateOutMode', outMode: 'single' });
+    expect(ack.success).toBe(false);
+    expect(rooms.get(roomId).outMode).toBe('master');
+    c.close();
+  });
+
   test('ping fær pong', async () => {
     const c = await connectClient(newRoom());
     c.ws.send(JSON.stringify({ type: 'ping', t: 123 }));

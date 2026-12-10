@@ -27,7 +27,7 @@ describe('Game rules - invalid double finish bust', () => {
     expect(global.showBustModal).toHaveBeenCalledWith(
       40,
       40,
-      'Þú verð að enda með tvöfaldan eða bull (25/50)!'
+      'Þú verður að enda á tvöföldum eða Bull (50)!'
     );
     expect(global.showToast).not.toHaveBeenCalled();
   });
@@ -55,5 +55,44 @@ describe('Game rules - bust on score 1', () => {
 
     expect(result).toBe(false);
     expect(global.showBustModal).toHaveBeenCalledWith(32, 31);
+  });
+});
+
+describe('Útgangsreglur', () => {
+  const { isValidFinishDart, isBustScore } = require('../handlers.js');
+
+  afterEach(() => {
+    global.gameState = { players: [], bullUpPhase: false };
+  });
+
+  test('tvöfaldur útgangur: tvöfaldur og Bull klára, ekki 25 né einfaldur', () => {
+    global.gameState = { outMode: 'double' };
+    expect(isValidFinishDart(16, 2)).toBe(true);
+    expect(isValidFinishDart(50, 1)).toBe(true);
+    expect(isValidFinishDart(25, 1)).toBe(false);
+    expect(isValidFinishDart(20, 1)).toBe(false);
+    expect(isValidFinishDart(20, 3)).toBe(false);
+    expect(isBustScore(1)).toBe(true);
+  });
+
+  test('einfaldur útgangur: allt klárar og 1 er ekki sprenging', () => {
+    global.gameState = { outMode: 'single' };
+    expect(isValidFinishDart(20, 1)).toBe(true);
+    expect(isValidFinishDart(25, 1)).toBe(true);
+    expect(isBustScore(1)).toBe(false);
+    expect(isBustScore(-1)).toBe(true);
+  });
+
+  test('master útgangur: tvöfaldur og þrefaldur klára, einfaldur ekki', () => {
+    global.gameState = { outMode: 'master' };
+    expect(isValidFinishDart(20, 3)).toBe(true);
+    expect(isValidFinishDart(20, 2)).toBe(true);
+    expect(isValidFinishDart(20, 1)).toBe(false);
+    expect(isBustScore(1)).toBe(true);
+  });
+
+  test('gamall leikur án outMode telst tvöfaldur útgangur', () => {
+    global.gameState = {};
+    expect(isValidFinishDart(20, 1)).toBe(false);
   });
 });

@@ -9,7 +9,7 @@
     <link rel="icon" type="image/png" href="/control/icons/icon-192.png" sizes="192x192">
     <link rel="apple-touch-icon" href="/control/icons/icon-192.png">
     <meta name="theme-color" content="#111827">
-    <link rel="stylesheet" href="/control/control.css?v=20261210h">
+    <link rel="stylesheet" href="/control/control.css?v=20261210i">
     <script>
         // Load manifest dynamically to handle CORS issues on GitHub Codespaces
         if (document.location.hostname !== 'github.dev' && !document.location.host.includes('github.dev')) {
@@ -149,6 +149,24 @@
                     </div>
                 </div>
                 <div class="settings-group">
+                    <label>Útgangur:</label>
+                    <div class="radio-group" id="out-mode-group">
+                        <label class="radio-label" title="Enda á tvöföldum reit eða Bull (50)">
+                            <input type="radio" name="out-mode" value="double" checked>
+                            Tvöfaldur
+                        </label>
+                        <label class="radio-label" title="Má enda á hvaða reit sem er">
+                            <input type="radio" name="out-mode" value="single">
+                            Einfaldur
+                        </label>
+                        <label class="radio-label" title="Enda á tvöföldum, þreföldum eða Bull (50)">
+                            <input type="radio" name="out-mode" value="master">
+                            Master
+                        </label>
+                    </div>
+                    <div class="settings-hint" id="out-mode-hint">Enda verður á tvöföldum reit eða Bull (50).</div>
+                </div>
+                <div class="settings-group">
                     <label for="first-to-input">Leggir til að vinna:</label>
                     <input type="number" id="first-to-input" value="3" min="1" max="20">
                 </div>
@@ -253,22 +271,22 @@
 
     <!-- Modular Control Panel Scripts -->
     <!-- Checkout Advice -->
-    <script src="/shared/checkout.js?v=20261210h"></script>
-    <script src="/control/checkoutAdvice.js?v=20261210h"></script>
+    <script src="/shared/checkout.js?v=20261210i"></script>
+    <script src="/control/checkoutAdvice.js?v=20261210i"></script>
     
     <!-- Game State Management -->
-    <script src="/control/gameState.js?v=20261210h"></script>
+    <script src="/control/gameState.js?v=20261210i"></script>
     
     <!-- Connection: queue, acks, heartbeat, reconnect -->
-    <script src="/control/connection.js?v=20261210h"></script>
+    <script src="/control/connection.js?v=20261210i"></script>
 
     <!-- Event Handlers -->
-    <script src="/control/handlers.js?v=20261210h"></script>
+    <script src="/control/handlers.js?v=20261210i"></script>
     
     <!-- UI Updates -->
-    <script src="/control/ui.js?v=20261210h"></script>
+    <script src="/control/ui.js?v=20261210i"></script>
     
     <!-- Initialization and Main Logic -->
-    <script src="/control/index.js?v=20261210h"></script>
+    <script src="/control/index.js?v=20261210i"></script>
 </body>
 </html>

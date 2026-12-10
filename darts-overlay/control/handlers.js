@@ -74,6 +74,41 @@ function getInvalidCombinationMessage(value, multiplier) {
   return 'Ólögleg samsetning!';
 }
 
+// ===== ÚTGANGSREGLUR =====
+
+function getOutMode() {
+  return (gameState && gameState.outMode) || 'double';
+}
+
+/**
+ * Má enda legg á þessari pílu miðað við útgangsreglu leiksins?
+ * Á talnaborðinu er Bull slegið inn sem 50 (einfalt), ytri miðja sem 25.
+ */
+function isValidFinishDart(value, multiplier) {
+  const mode = getOutMode();
+  if (mode === 'single') {
+    return true;
+  }
+  if (value === 50 || multiplier === 2) {
+    return true; // Bull eða tvöfaldur
+  }
+  return mode === 'master' && multiplier === 3;
+}
+
+function invalidFinishMessage() {
+  return getOutMode() === 'master'
+    ? 'Þú verður að enda á tvöföldum, þreföldum eða Bull (50)!'
+    : 'Þú verður að enda á tvöföldum eða Bull (50)!';
+}
+
+// Sprenging (bust): undir 0, eða staða sem ekki er hægt að klára (1 nema í einföldum útgangi)
+function isBustScore(newScore) {
+  if (newScore < 0) {
+    return true;
+  }
+  return newScore === 1 && getOutMode() !== 'single';
+}
+
 // Event handler functions
 
 /**
@@ -127,13 +162,9 @@ function handleNumberInput(value) {
 
   // Auto-submit if leg won
   if (newScore === 0) {
-    const lastDart = { value, multiplier };
-    const finishedOnBull = value === 25 || value === 50;
-    const validDoubleFinish = multiplier === 2 || finishedOnBull;
-
-    if (!validDoubleFinish) {
-      // Invalid finish, bust
-      const reasonMessage = 'Þú verð að enda með tvöfaldan eða bull (25/50)!';
+    if (!isValidFinishDart(value, multiplier)) {
+      // Ógildur útgangur = sprenging
+      const reasonMessage = invalidFinishMessage();
       addScoreToHistory(getActivePlayerIndex(), 0);
       sendBustToServer(getActivePlayerIndex(), getCurrentDartCount());
       showBustModal(activePlayer.score, totalScore, reasonMessage);
@@ -257,7 +288,7 @@ function submitRound() {
 
   // Check for bust
   const newScore = activePlayer.score - totalScore;
-  if (newScore < 0 || newScore === 1) {
+  if (isBustScore(newScore)) {
     addScoreToHistory(activePlayerIndex, 0);
     sendBustToServer(activePlayerIndex, getCurrentDartCount());
     showBustModal(activePlayer.score, totalScore);
@@ -268,17 +299,11 @@ function submitRound() {
   // Check for valid checkout (if score = 0)
   if (newScore === 0) {
     const lastDart = currentDarts[currentDarts.length - 1];
-    const finishedOnBull = lastDart.value === 25 || lastDart.value === 50;
-    const validDoubleFinish = lastDart.multiplier === 2 || finishedOnBull;
 
-    if (!validDoubleFinish) {
+    if (!isValidFinishDart(lastDart.value, lastDart.multiplier)) {
       addScoreToHistory(activePlayerIndex, 0);
       sendBustToServer(activePlayerIndex, getCurrentDartCount());
-      showBustModal(
-        activePlayer.score,
-        totalScore,
-        'Þú verð að enda með tvöfaldan eða bull (25/50)!'
-      );
+      showBustModal(activePlayer.score, totalScore, invalidFinishMessage());
       resetCurrentRound();
       return false;
     }
@@ -313,7 +338,13 @@ function handleResetGame() {
 /**
  * Handle new game
  */
-function handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled = false) {
+function handleStartNewGame(
+  playerNames,
+  gameType,
+  firstTo,
+  gummiLilliEnabled = false,
+  outMode = 'double'
+) {
   // Handle both old (p1Name, p2Name) and new (array) calling conventions
   let namesArray;
   if (Array.isArray(playerNames)) {
@@ -328,17 +359,17 @@ function handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled = 
 
   // Validation
   if (!namesArray || namesArray.length === 0) {
-    showToast('Þú verð að slá inn nöfn leikmanna!');
+    showToast('Þú verður að slá inn nöfn leikmanna!');
     return false;
   }
 
   if (namesArray.some(name => !name || !name.trim())) {
-    showToast('Þú verð að slá inn nöfn allra leikmanna!');
+    showToast('Þú verður að slá inn nöfn allra leikmanna!');
     return false;
   }
 
   if (firstTo < 1 || firstTo > 20) {
-    showToast('Leggir til að vinna verð að vera á milli 1 og 20!');
+    showToast('Leggir til að vinna verða að vera á milli 1 og 20!');
     return false;
   }
 
@@ -357,6 +388,7 @@ function handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled = 
   });
   sendGameTypeToServer(parseInt(gameType));
   sendFirstToToServer(firstTo);
+  sendOutModeToServer(outMode);
   // Player order is handled in the UI list
 
   // Reset local state
@@ -449,6 +481,10 @@ function sendResetGameToServer(playerCount = 2) {
   return queueForServer({ type: 'resetGame', playerCount: Number(playerCount) });
 }
 
+function sendOutModeToServer(outMode) {
+  return queueForServer({ type: 'updateOutMode', outMode });
+}
+
 function sendStartBullUpToServer() {
   return queueForServer({ type: 'startBullUp' });
 }
@@ -538,6 +574,9 @@ if (typeof module !== 'undefined' && module.exports) {
     sendPlayerNameToServer,
     sendFirstToToServer,
     sendGameTypeToServer,
+    sendOutModeToServer,
+    isValidFinishDart,
+    isBustScore,
     sendResetGameToServer,
     sendStartBullUpToServer,
     sendBullUpThrowToServer,

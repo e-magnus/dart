@@ -430,7 +430,7 @@ function updateNumberPadDisplay() {
     const activePlayer = getActivePlayer();
     const totalScore = getCurrentRoundScore();
     const newScore = activePlayer.score - totalScore;
-    const isBust = newScore < 0 || newScore === 1;
+    const isBust = typeof isBustScore === 'function' ? isBustScore(newScore) : newScore < 0 || newScore === 1;
 
     if (newScore === 0 || isBust) {
       submitBtn.disabled = false;
@@ -505,7 +505,7 @@ function updateGummiLilliAdvice() {
 
   const advice =
     dartsLeft > 0 && typeof getGummiAdvice === 'function'
-      ? getGummiAdvice(remainingScore, dartsLeft)
+      ? getGummiAdvice(remainingScore, dartsLeft, gameState.outMode || 'double')
       : null;
 
   if (!advice) {
@@ -643,7 +643,7 @@ function updateDartTrackerBustStatus() {
   const activePlayer = getActivePlayer();
   const totalScore = getCurrentRoundScore();
   const newScore = activePlayer.score - totalScore;
-  const isBust = newScore < 0 || newScore === 1;
+  const isBust = typeof isBustScore === 'function' ? isBustScore(newScore) : newScore < 0 || newScore === 1;
 
   // Update all dart labels to show bust status
   for (let i = 0; i < currentDarts.length; i++) {
@@ -730,6 +730,20 @@ function closeSettings() {
 /**
  * Sync form inputs with current game state
  */
+const OUT_MODE_HINTS = {
+  double: 'Enda verður á tvöföldum reit eða Bull (50).',
+  single: 'Má enda á hvaða reit sem er. Staðan 1 er þá líka útgangur.',
+  master: 'Enda verður á tvöföldum, þreföldum eða Bull (50).',
+};
+
+function updateOutModeHint() {
+  const hint = document.getElementById('out-mode-hint');
+  const selected = document.querySelector('input[name="out-mode"]:checked');
+  if (hint && selected) {
+    hint.textContent = OUT_MODE_HINTS[selected.value] || '';
+  }
+}
+
 function syncInputsWithGameState() {
   const playerCount = gameState.players.length;
   const firstToInput = document.getElementById('first-to-input');
@@ -757,6 +771,12 @@ function syncInputsWithGameState() {
   if (firstToInput) {
     firstToInput.value = gameState.firstTo;
   }
+
+  const outMode = gameState.outMode || 'double';
+  document.querySelectorAll('input[name="out-mode"]').forEach(radio => {
+    radio.checked = radio.value === outMode;
+  });
+  updateOutModeHint();
 
   // Sync Gummi Lilli checkbox
   if (gummiLilliCheckbox) {

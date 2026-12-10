@@ -74,4 +74,35 @@ describe('Gummi Lilla – ráð miðað við pílur eftir', () => {
       }
     }
   });
+
+  test('einfaldur útgangur: 20 með síðustu pílu er einfaldur 20', () => {
+    const a = getGummiAdvice(20, 1, 'single');
+    expect(a.kind).toBe('finish');
+    expect(a.route).toEqual(['20']);
+    expect(a.why.join(' ')).toContain('einföldum útgangi');
+  });
+
+  test('einfaldur útgangur: 1 er útgangur, ekki sprenging', () => {
+    expect(getGummiAdvice(1, 1, 'single').route).toEqual(['1']);
+    expect(getGummiAdvice(1, 1, 'double')).toBeNull();
+  });
+
+  test('master útgangur: 60 er T20', () => {
+    const a = getGummiAdvice(60, 1, 'master');
+    expect(a.route).toEqual(['T20']);
+    expect(a.why.join(' ')).toContain('master útgangi');
+  });
+
+  test('ráð fyrir allar stöður í öllum reglum', () => {
+    for (const mode of ['double', 'single', 'master']) {
+      const min = mode === 'single' ? 1 : 2;
+      for (let s = min; s <= 501; s++) {
+        for (let k = 1; k <= 3; k++) {
+          const a = getGummiAdvice(s, k, mode);
+          expect(a).not.toBeNull();
+          expect(a.route.length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
 });

@@ -505,7 +505,7 @@ function updateCheckoutDisplay() {
   const active = gameState.players.find(p => p.isActive);
   const route =
     active && !gameState.gameOver && !gameState.bullUpPhase && typeof PilaCheckout !== 'undefined'
-      ? PilaCheckout.formatCheckout(active.score, 3)
+      ? PilaCheckout.formatCheckout(active.score, 3, gameState.outMode)
       : '';
 
   if (!route) {
@@ -542,10 +542,17 @@ function updateGameHeading() {
 
   const startScore = gameState.startScore || 501;
   const firstTo = gameState.firstTo || 1;
-  const headingText =
+  let headingText =
     firstTo === 1
       ? `${startScore} - 1 leggur til sigurs`
       : `${startScore} - ${firstTo} leggir til sigurs`;
+  // Sýna útgangsreglu aðeins ef hún er ekki sú hefðbundna (tvöfaldur)
+  const outMode = gameState.outMode || 'double';
+  if (outMode === 'single') {
+    headingText += ' · einfaldur út';
+  } else if (outMode === 'master') {
+    headingText += ' · master út';
+  }
   setTextIfChanged(headingEl, headingText);
 }
 
