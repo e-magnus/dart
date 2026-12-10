@@ -103,3 +103,45 @@ describe('Around the Clock', () => {
     expect(atc.display(ms, 0).avg).toBe(33);
   });
 });
+
+describe('Shanghai', () => {
+  const sh = G.getGame('shanghai');
+
+  test('bara skotmark umferðarinnar gildir', () => {
+    let ms = sh.init(1);
+    ms = sh.applyRound(ms, 0, [S(1, 3), S(20, 3), S(1)]).modeState; // umferð 1: 3 + 1
+    expect(ms.totals[0]).toBe(4);
+    ms = sh.applyRound(ms, 0, [S(2, 2), S(1), S(3)]).modeState; // umferð 2: 4
+    expect(ms.totals[0]).toBe(8);
+    expect(sh.display(ms, 0).avg).toBe('3');
+  });
+
+  test('Shanghai (einfaldur, tvöfaldur og þrefaldur) vinnur strax', () => {
+    let ms = sh.init(2);
+    ms = sh.applyRound(ms, 0, [S(1), S(1), S(1)]).modeState;
+    const r = sh.applyRound(ms, 1, [S(1, 2), S(1, 3), S(1)]);
+    expect(r.gameOver).toBe(true);
+    expect(r.winners).toEqual([1]);
+    expect(r.modeState.shanghaiBy).toBe(1);
+  });
+
+  test('tvöfaldur og þrefaldur án einfalds er ekki Shanghai', () => {
+    expect(G.isShanghai(5, [S(5, 2), S(5, 3), S(5, 3)])).toBe(false);
+  });
+
+  test('flest stig eftir 7 umferðir; 20 umferðir leyfðar', () => {
+    let ms = sh.init(2);
+    let r;
+    for (let round = 1; round <= 7; round++) {
+      ms = sh.applyRound(ms, 0, [S(round, 3)]).modeState;
+      r = sh.applyRound(ms, 1, [S(round)]);
+      ms = r.modeState;
+    }
+    expect(r.gameOver).toBe(true);
+    expect(r.winners).toEqual([0]);
+    expect(ms.totals).toEqual([84, 28]);
+    expect(sh.init(1, { rounds: 20 }).rounds).toBe(20);
+    expect(sh.init(1, { rounds: 3 }).rounds).toBe(7);
+  });
+});
+

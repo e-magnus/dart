@@ -772,6 +772,8 @@ const GAME_TYPE_HINTS = {
   301: 'Styttri leikur: frá 301 niður í 0.',
   highscore: 'Flest stig eftir ákveðinn fjölda umferða. Góð æfing í að skora.',
   atc: 'Hittu 1, 2, 3 … 20 og svo Bull, í röð. Allir hlutar reitsins teljast. Sá sem klárar fyrstur vinnur.',
+  shanghai:
+    'Í umferð 1 gildir bara 1, í umferð 2 bara 2 o.s.frv. Einfaldur, tvöfaldur og þrefaldur í sömu umferð („Shanghai“) vinnur strax.',
 };
 
 // Sýna bara stillingar sem eiga við valinn leik
@@ -831,7 +833,8 @@ function syncInputsWithGameState() {
     radio.checked = radio.value === gameTypeValue;
   });
   const rounds = String((gameState.gameOptions && gameState.gameOptions.rounds) || 7);
-  document.querySelectorAll('input[name="highscore-rounds"]').forEach(radio => {
+  const roundsGroup = mode === 'shanghai' ? 'shanghai-rounds' : 'highscore-rounds';
+  document.querySelectorAll(`input[name="${roundsGroup}"]`).forEach(radio => {
     radio.checked = radio.value === rounds;
   });
   updateGameTypeSettings();

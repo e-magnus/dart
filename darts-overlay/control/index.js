@@ -150,8 +150,10 @@ function attachEventListeners() {
       const playerCount = getSelectedPlayerCount();
       const playerNames = getPlayerNamesInOrder(playerCount);
       const gameType = document.querySelector('input[name="game-type"]:checked').value;
+      const roundsInput =
+        gameType === 'shanghai' ? 'shanghai-rounds' : 'highscore-rounds';
       const highscoreRounds = parseInt(
-        document.querySelector('input[name="highscore-rounds"]:checked')?.value || '7',
+        document.querySelector(`input[name="${roundsInput}"]:checked`)?.value || '7',
         10
       );
       const firstTo = parseInt(document.getElementById('first-to-input').value);

@@ -12,6 +12,9 @@
  * - atc (Around the Clock): hitta 1, 2, ... 20 og svo Bull, í röð. Hvaða hluti reitsins
  *   sem er telst (einfaldur, tvöfaldur, þrefaldur); 25 og 50 teljast báðar Bull.
  *   Sá sem klárar fyrstur vinnur.
+ * - shanghai: 7 umferðir (eða 20); í umferð N gildir bara reitur N (einfaldur = N,
+ *   tvöfaldur = 2N, þrefaldur = 3N). Einfaldur, tvöfaldur og þrefaldur á skotmarkið í
+ *   sömu umferð ("Shanghai") vinnur strax. Annars flest stig; jafntefli mögulegt.
  */
 (function (root, factory) {
   const api = factory();
@@ -217,7 +220,81 @@
     },
   };
 
-  const GAMES = { highscore, atc };
+  // ===== SHANGHAI =====
+
+  function isShanghai(target, darts) {
+    const hits = new Set(darts.filter(d => d.value === target).map(d => d.multiplier));
+    return hits.has(1) && hits.has(2) && hits.has(3);
+  }
+
+  function shanghaiPoints(target, darts) {
+    return darts.reduce((sum, d) => sum + (d.value === target ? target * d.multiplier : 0), 0);
+  }
+
+  const shanghai = {
+    id: 'shanghai',
+    name: 'Shanghai',
+    init(playerCount, options = {}) {
+      const rounds = [7, 20].includes(Number(options.rounds)) ? Number(options.rounds) : 7;
+      return {
+        rounds,
+        totals: new Array(playerCount).fill(0),
+        roundsPlayed: new Array(playerCount).fill(0),
+        dartsThrown: new Array(playerCount).fill(0),
+        shanghaiBy: null, // Leikmaður sem vann með Shanghai
+      };
+    },
+    target(ms, playerIndex) {
+      return Math.min(ms.roundsPlayed[playerIndex] + 1, ms.rounds);
+    },
+    canThrow(ms, playerIndex) {
+      return ms.roundsPlayed[playerIndex] < ms.rounds;
+    },
+    applyRound(ms, playerIndex, darts) {
+      const next = JSON.parse(JSON.stringify(ms));
+      const target = next.roundsPlayed[playerIndex] + 1;
+      next.totals[playerIndex] += shanghaiPoints(target, darts);
+      next.roundsPlayed[playerIndex] += 1;
+      next.dartsThrown[playerIndex] += darts.length;
+
+      if (isShanghai(target, darts)) {
+        next.shanghaiBy = playerIndex;
+        return { modeState: next, gameOver: true, winners: [playerIndex] };
+      }
+      const done = next.roundsPlayed.every(r => r >= next.rounds);
+      if (!done) {
+        return { modeState: next, gameOver: false, winners: [] };
+      }
+      const best = Math.max(...next.totals);
+      const winners = next.totals.map((t, i) => (t === best ? i : -1)).filter(i => i >= 0);
+      return { modeState: next, gameOver: true, winners };
+    },
+    finishesEarly() {
+      return false; // Shanghai þarf þrjár pílur hvort sem er
+    },
+    display(ms, playerIndex, pendingDarts = []) {
+      const target = Math.min(ms.roundsPlayed[playerIndex] + 1, ms.rounds);
+      const finished = ms.roundsPlayed[playerIndex] >= ms.rounds;
+      const pending = finished ? 0 : shanghaiPoints(target, pendingDarts);
+      return {
+        main: String(ms.totals[playerIndex] + pending),
+        sub:
+          ms.shanghaiBy === playerIndex
+            ? 'SHANGHAI!'
+            : finished
+              ? `Búinn · ${ms.rounds} umferðir`
+              : `Skotmark: ${target} · umferð ${target} af ${ms.rounds}`,
+        avg: finished ? '–' : String(target),
+        progress: `${ms.roundsPlayed[playerIndex]}/${ms.rounds}`,
+      };
+    },
+    heading(ms) {
+      return `Shanghai · ${ms.rounds} umferðir`;
+    },
+    columns: { avg: 'SKOTMARK', progress: 'UMFERÐ', main: 'STIG' },
+  };
+
+  const GAMES = { highscore, atc, shanghai };
 
   function getGame(mode) {
     return GAMES[mode] || null;
@@ -229,6 +306,7 @@
     dartPoints,
     dartLabel,
     normalizeDarts,
+    isShanghai,
     ATC_TARGETS,
   };
 });

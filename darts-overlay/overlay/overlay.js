@@ -71,6 +71,9 @@ function getModeGame() {
 }
 
 function formatModeAvg(mode, value) {
+  if (typeof value === 'string') {
+    return value; // t.d. skotmark í Shanghai
+  }
   return mode === 'atc' ? `${value}%` : Number(value || 0).toFixed(1);
 }
 

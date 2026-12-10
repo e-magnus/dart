@@ -332,6 +332,26 @@ describe('server.js yfir WebSocket', () => {
     c.close();
   });
 
+  test('Shanghai: vinningur með Shanghai í umferð 2', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'updateGameMode', gameMode: 'shanghai', gameOptions: { rounds: 7 } });
+    const d = (value, multiplier = 1) => ({ value, multiplier });
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(1), d(1), d(1)] });
+    await c.action({ type: 'round', playerIndex: 1, darts: [d(1, 3), d(7), d(1)] });
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(2), d(2, 2), d(2, 3)] });
+    const st = rooms.get(roomId);
+    expect(st.gameOver).toBe(true);
+    expect(st.winner).toBe(0);
+    expect(st.modeState.shanghaiBy).toBe(0);
+    expect(st.modeState.totals).toEqual([15, 4]);
+    // Afturkall tekur Shanghai til baka
+    await c.action({ type: 'undo' });
+    expect(rooms.get(roomId).gameOver).toBe(false);
+    expect(rooms.get(roomId).modeState.shanghaiBy).toBe(null);
+    c.close();
+  });
+
   test('ekki hægt að skipta um leik í miðjum leik', async () => {
     const roomId = newRoom();
     const c = await connectClient(roomId);

@@ -149,6 +149,10 @@ Sýnir núverandi virkan leikmann, stig, legs unnið, og leikjarstöðu.
 - **High Score**: flest stig eftir 7 eða 10 umferðir. Jafntefli mögulegt.
 - **Around the Clock**: hitta 1, 2, 3 … 20 og svo Bull, í röð. Allir hlutar reitsins teljast (einfaldur, tvöfaldur, þrefaldur) en hoppa ekki yfir tölur; 25 og 50 teljast bæði Bull. Sá sem klárar fyrstur vinnur, og umferðin klárast sjálfkrafa þegar Bull er hitt.
 
+- **Shanghai**: 7 umferðir (1–7) eða 20 (1–20). Í umferð N gildir bara reitur N: einfaldur = N, tvöfaldur = 2N, þrefaldur = 3N. Einfaldur, tvöfaldur og þrefaldur á skotmarkið í sömu umferð („Shanghai“) vinnur strax; annars flest stig.
+
+„Nýr leikur“ heldur sama herbergi, svo OBS-yfirlagið fylgir nýjum leik án nýrrar slóðar.
+
 Reglurnar eru í `shared/games.js` og þjónninn, stjórnborðið og yfirlagið nota þær allir. Yfirlagið skiptir um fyrirsögn og dálka eftir leik.
 
 **Útgangur** (valið í „Nýr leikur“):

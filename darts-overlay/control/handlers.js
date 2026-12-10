@@ -412,7 +412,8 @@ function handleStartNewGame(
     return false;
   }
 
-  const gameMode = gameType === 'highscore' || gameType === 'atc' ? gameType : 'x01';
+  const gameMode =
+    typeof PilaGames !== 'undefined' && PilaGames.getGame(gameType) ? gameType : 'x01';
 
   if (gameMode === 'x01' && (firstTo < 1 || firstTo > 20)) {
     showToast('Leggir til að vinna verða að vera á milli 1 og 20!');
@@ -590,9 +591,14 @@ function handleStateUpdate(message) {
   if (!isX01Mode() && message.data.gameOver && !previousGameOver) {
     if (message.data.gameWin && typeof message.data.gameWinner === 'number') {
       const winnerName = gameState.players[message.data.gameWinner].name;
+      const ms = message.data.modeState || {};
+      const winText =
+        ms.shanghaiBy === message.data.gameWinner
+          ? `${winnerName} vann með Shanghai! (einfaldur, tvöfaldur og þrefaldur í sömu umferð)`
+          : null;
       setTimeout(() => {
         triggerWinAnimation();
-        setTimeout(() => showGameWinOptions(winnerName), 3000);
+        setTimeout(() => showGameWinOptions(winnerName, winText), 3000);
       }, 100);
     } else if (message.data.isDraw) {
       const names = (message.data.winners || []).map(i => gameState.players[i].name);

@@ -9,7 +9,7 @@
     <link rel="icon" type="image/png" href="/control/icons/icon-192.png" sizes="192x192">
     <link rel="apple-touch-icon" href="/control/icons/icon-192.png">
     <meta name="theme-color" content="#111827">
-    <link rel="stylesheet" href="/control/control.css?v=20261210k">
+    <link rel="stylesheet" href="/control/control.css?v=20261210l">
     <script>
         // Load manifest dynamically to handle CORS issues on GitHub Codespaces
         if (document.location.hostname !== 'github.dev' && !document.location.host.includes('github.dev')) {
@@ -154,8 +154,25 @@
                             <input type="radio" name="game-type" value="atc">
                             Around the Clock
                         </label>
+                        <label class="radio-label" title="Umferð N: bara reitur N gildir">
+                            <input type="radio" name="game-type" value="shanghai">
+                            Shanghai
+                        </label>
                     </div>
                     <div class="settings-hint" id="game-type-hint"></div>
+                </div>
+                <div class="settings-group mode-only mode-shanghai" id="shanghai-rounds-group" hidden>
+                    <label>Umferðir:</label>
+                    <div class="radio-group">
+                        <label class="radio-label">
+                            <input type="radio" name="shanghai-rounds" value="7" checked>
+                            7 (1–7)
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="shanghai-rounds" value="20">
+                            20 (1–20)
+                        </label>
+                    </div>
                 </div>
                 <div class="settings-group mode-only mode-highscore" id="highscore-rounds-group" hidden>
                     <label>Umferðir:</label>
@@ -293,23 +310,23 @@
 
     <!-- Modular Control Panel Scripts -->
     <!-- Checkout Advice -->
-    <script src="/shared/checkout.js?v=20261210k"></script>
-    <script src="/shared/games.js?v=20261210k"></script>
-    <script src="/control/checkoutAdvice.js?v=20261210k"></script>
+    <script src="/shared/checkout.js?v=20261210l"></script>
+    <script src="/shared/games.js?v=20261210l"></script>
+    <script src="/control/checkoutAdvice.js?v=20261210l"></script>
     
     <!-- Game State Management -->
-    <script src="/control/gameState.js?v=20261210k"></script>
+    <script src="/control/gameState.js?v=20261210l"></script>
     
     <!-- Connection: queue, acks, heartbeat, reconnect -->
-    <script src="/control/connection.js?v=20261210k"></script>
+    <script src="/control/connection.js?v=20261210l"></script>
 
     <!-- Event Handlers -->
-    <script src="/control/handlers.js?v=20261210k"></script>
+    <script src="/control/handlers.js?v=20261210l"></script>
     
     <!-- UI Updates -->
-    <script src="/control/ui.js?v=20261210k"></script>
+    <script src="/control/ui.js?v=20261210l"></script>
     
     <!-- Initialization and Main Logic -->
-    <script src="/control/index.js?v=20261210k"></script>
+    <script src="/control/index.js?v=20261210l"></script>
 </body>
 </html>
