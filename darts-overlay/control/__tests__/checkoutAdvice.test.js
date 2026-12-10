@@ -1,145 +1,77 @@
 /** @jest-environment jsdom */
 
-const { getCheckoutAdvice } = require('../checkoutAdvice.js');
+const { getGummiAdvice } = require('../checkoutAdvice.js');
 
-describe('Gumma Lilla - Checkout Advice System', () => {
-  describe('Valid checkout scores (2-170)', () => {
-    test('returns advice for score 170 (max checkout)', () => {
-      const advice = getCheckoutAdvice(170);
-      expect(advice).not.toBeNull();
-      expect(advice.tegund).toBe('Útgangur');
-      expect(advice.maelt_med).toBe('T20, T20, DB');
-    });
-
-    test('returns advice for score 100 (common checkout)', () => {
-      const advice = getCheckoutAdvice(100);
-      expect(advice).not.toBeNull();
-      expect(advice.tegund).toBe('Útgangur');
-      expect(advice.maelt_med).toBe('T20, D20');
-    });
-
-    test('returns advice for score 2 (minimum checkout)', () => {
-      const advice = getCheckoutAdvice(2);
-      expect(advice).not.toBeNull();
-      expect(advice.tegund).toBe('Útgangur');
-      expect(advice.maelt_med).toBe('D1');
-    });
-
-    test('returns advice for bogey number 159', () => {
-      const advice = getCheckoutAdvice(159);
-      expect(advice).not.toBeNull();
-      expect(advice.tegund).toBe('Uppsetning (bogey)');
-      expect(advice.athugasemd).toContain('Uppsetning');
-    });
-
-    test('returns advice for bogey number 162', () => {
-      const advice = getCheckoutAdvice(162);
-      expect(advice).not.toBeNull();
-      expect(advice.tegund).toBe('Uppsetning (bogey)');
-    });
+describe('Gummi Lilla – ráð miðað við pílur eftir', () => {
+  test('100 með þremur pílum: T20 og D20, með aukatilraun', () => {
+    const a = getGummiAdvice(100, 3);
+    expect(a.kind).toBe('checkout');
+    expect(a.route).toEqual(['T20', 'D20']);
+    expect(a.why.join(' ')).toContain('aukatilraun');
   });
 
-  describe('Invalid scores', () => {
-    test('returns null for score 0', () => {
-      const advice = getCheckoutAdvice(0);
-      expect(advice).toBeNull();
-    });
-
-    test('returns null for score 1', () => {
-      const advice = getCheckoutAdvice(1);
-      expect(advice).toBeNull();
-    });
-
-    test('returns null for score 171 (above max)', () => {
-      const advice = getCheckoutAdvice(171);
-      expect(advice).toBeNull();
-    });
-
-    test('returns null for score 200 (above max)', () => {
-      const advice = getCheckoutAdvice(200);
-      expect(advice).toBeNull();
-    });
-
-    test('returns null for negative score', () => {
-      const advice = getCheckoutAdvice(-10);
-      expect(advice).toBeNull();
-    });
+  test('100 með einni pílu: ekki hægt að klára, setja upp á 40', () => {
+    const a = getGummiAdvice(100, 1);
+    expect(a.kind).toBe('setup');
+    expect(a.route).toEqual(['T20']);
+    expect(a.why.join(' ')).toContain('skilur eftir 40');
   });
 
-  describe('Advice structure validation', () => {
-    test('all valid scores have required fields', () => {
-      for (let score = 2; score <= 170; score++) {
-        const advice = getCheckoutAdvice(score);
+  test('beint á tvöfaldan með aukapílum: útskýrir hvað gerist ef einfaldur hittist', () => {
+    const a = getGummiAdvice(40, 3);
+    expect(a.kind).toBe('finish');
+    expect(a.route).toEqual(['D20']);
+    expect(a.why.join(' ')).toContain('Ef þú hittir einfaldan 20');
+    expect(a.why.join(' ')).toContain('D10');
+  });
 
-        expect(advice).not.toBeNull();
-        expect(advice).toHaveProperty('tegund');
-        expect(advice).toHaveProperty('maelt_med');
-        expect(advice).toHaveProperty('varaleid');
-        expect(advice).toHaveProperty('athugasemd');
+  test('síðasta pílan á tvöfaldan: útskýrir af hverju sá tvöfaldi', () => {
+    const a = getGummiAdvice(32, 1);
+    expect(a.route).toEqual(['D16']);
+    expect(a.why.join(' ')).toContain('helminga');
+  });
 
-        // tegund should be either "Útgangur" or "Uppsetning (bogey)"
-        expect(['Útgangur', 'Uppsetning (bogey)']).toContain(advice.tegund);
+  test('þrefaldur í uppsetningu: segir hvað gerist ef bara einfaldur hittist', () => {
+    const a = getGummiAdvice(100, 3);
+    expect(a.why.join(' ')).toContain('einfaldan 20 í stað þrefalds áttu 80 eftir');
+  });
 
-        // maelt_med should not be empty
-        expect(advice.maelt_med).toBeTruthy();
-        expect(typeof advice.maelt_med).toBe('string');
+  test('einfaldur reitur: útskýrir að hann sé öruggari', () => {
+    const a = getGummiAdvice(50, 3);
+    expect(a.route).toEqual(['18', 'D16']);
+    expect(a.why.join(' ')).toContain('Einfaldi reiturinn er stór');
+  });
+
+  test('bogey-tala er útskýrð', () => {
+    const a = getGummiAdvice(169, 3);
+    expect(a.kind).toBe('setup');
+    expect(a.why[0]).toContain('bogey');
+  });
+
+  test('langt frá útgangi: skora sem mest á T20', () => {
+    const a = getGummiAdvice(501, 3);
+    expect(a.kind).toBe('score');
+    expect(a.route).toEqual(['T20']);
+  });
+
+  test('lágar tölur: varar við sprengingu (bust)', () => {
+    const a = getGummiAdvice(45, 1);
+    expect(a.why.join(' ')).toContain('bust');
+  });
+
+  test('ógild staða skilar null', () => {
+    expect(getGummiAdvice(1, 3)).toBeNull();
+    expect(getGummiAdvice(0, 3)).toBeNull();
+  });
+
+  test('ráð eru til fyrir allar stöður 2–501 og allan fjölda pílna', () => {
+    for (let s = 2; s <= 501; s++) {
+      for (let k = 1; k <= 3; k++) {
+        const a = getGummiAdvice(s, k);
+        expect(a).not.toBeNull();
+        expect(a.route.length).toBeGreaterThan(0);
+        expect(a.why.length).toBeGreaterThan(0);
       }
-    });
-
-    test('bogey numbers are correctly identified', () => {
-      const bogeyNumbers = [159, 162, 163, 165, 166, 168, 169];
-
-      bogeyNumbers.forEach(score => {
-        const advice = getCheckoutAdvice(score);
-        expect(advice.tegund).toBe('Uppsetning (bogey)');
-        expect(advice.athugasemd).toContain('Uppsetning');
-      });
-    });
-
-    test('non-bogey numbers have "Útgangur" type', () => {
-      const normalCheckouts = [50, 100, 120, 140, 160, 170];
-
-      normalCheckouts.forEach(score => {
-        const advice = getCheckoutAdvice(score);
-        expect(advice.tegund).toBe('Útgangur');
-      });
-    });
-  });
-
-  describe('Common checkout paths', () => {
-    test('32 checkout ends with D16', () => {
-      const advice = getCheckoutAdvice(32);
-      expect(advice.maelt_med).toContain('D16');
-    });
-
-    test('40 checkout is D20', () => {
-      const advice = getCheckoutAdvice(40);
-      expect(advice.maelt_med).toBe('D20');
-    });
-
-    test('50 checkout contains D20', () => {
-      const advice = getCheckoutAdvice(50);
-      expect(advice.maelt_med).toContain('D20');
-    });
-
-    test('110 checkout contains T19', () => {
-      const advice = getCheckoutAdvice(110);
-      expect(advice.maelt_med).toContain('T19');
-    });
-  });
-
-  describe('Edge cases', () => {
-    test('handles all scores 2-170 without gaps', () => {
-      const missingScores = [];
-
-      for (let score = 2; score <= 170; score++) {
-        const advice = getCheckoutAdvice(score);
-        if (!advice) {
-          missingScores.push(score);
-        }
-      }
-
-      expect(missingScores).toEqual([]);
-    });
+    }
   });
 });

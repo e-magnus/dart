@@ -1775,3 +1775,49 @@ html, body {
 .sync-banner[hidden] {
     display: none;
 }
+
+/* Gummi Lilla: útskýringar (af hverju) */
+.gummi-lilli-why {
+    color: #5a3a12;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+    max-width: 640px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.gummi-lilli-why:empty {
+    display: none;
+}
+
+.gummi-lilli-why > div::before {
+    content: '• ';
+    color: #b7791f;
+}
+
+.gummi-lilli-next {
+    font-size: 18px;
+    color: #8b4513;
+}
+
+.gummi-lilli-more {
+    margin-left: 8px;
+    padding: 2px 10px;
+    border: 1px solid #d4a64a;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.7);
+    color: #8b4513;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.gummi-lilli-advice {
+    padding: 8px 15px;
+    gap: 4px;
+}

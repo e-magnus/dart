@@ -17,16 +17,8 @@ const DEFAULT_DATA_FILE =
   process.env.PILA_DATA_FILE ||
   path.join(process.env.PILA_DATA_DIR || path.join(__dirname, '..', '..', 'data'), 'rooms.json');
 
-// Load checkouts table
-let checkoutsTable = {};
-try {
-  const checkoutsPath = path.join(__dirname, 'checkouts.json');
-  const checkoutsData = fs.readFileSync(checkoutsPath, 'utf8');
-  checkoutsTable = JSON.parse(checkoutsData);
-} catch (e) {
-  console.error('Failed to load checkouts.json:', e.message);
-  checkoutsTable = {};
-}
+// Sama útgangsvél og stjórnborð og yfirlag nota
+const PilaCheckout = require('../shared/checkout');
 
 // Game state - organized by room
 const rooms = new Map();
@@ -391,10 +383,7 @@ function broadcastEvents(roomId, events) {
 
 // Get checkout suggestion for current score
 function getCheckoutSuggestion(score) {
-  if (score > 170 || score <= 0) {
-    return null;
-  }
-  return checkoutsTable[score] || null;
+  return PilaCheckout.formatCheckout(score, 3) || null;
 }
 
 // ===== GAME ACTIONS =====

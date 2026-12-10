@@ -20,7 +20,7 @@ Fullkomið, offline darts stigatafla og OBS sendingar-overlay kerfi fyrir samkep
 
 ✅ **Gáfaðir Eiginleikar**
 
-- **Gummi Lilla gefur góð ráð 🎯** - rauntíma checkout tillögur (2-170) frá staðbundinni töflu
+- **Gummi Lilla gefur góð ráð 🎯** - segir hvert á að kasta næstu pílu og af hverju, miðað við pílur eftir í umferðinni
 - Lifandi stig uppfærslur í gegnum WebSocket
 - Virkur leikmaður vísar með púls animation
 - Afturkalla síðasta kast
@@ -135,10 +135,13 @@ Sýnir núverandi virkan leikmann, stig, legs unnið, og leikjarstöðu.
 ### Gumma Lilla 🎯
 
 - **Sjálfgefið er slökkt á Gumma Lilla**. Þú þarft að haka við "Gummi Lilla gefur góð ráð 🎯" til að virkja ráðgjöf fyrir hvern nýjan leik.
-- Fær checkout tillögur fyrir stig 2-170
-- Sýnir "Gumma Lilla ráðlegur þér að skora sem flest stig!" þegar engin checkout eru möguleg
-- Uppfærist sjálfkrafa eftir hvert kast
-- Bogey numbers (159, 162, 163, 165, 166, 168, 169) sýna uppsetningu í stað beinna útganga
+- Ráð fyrir **næstu pílu**, miðað við stöðuna og hve margar pílur eru eftir í umferðinni (100 með þremur pílum er T20 D20, en með einni pílu T20 til að skilja eftir 40)
+- **Útskýrir af hverju**, svo óreyndir læri: af hverju þessi tvöfaldur (D16 helmingast niður í D8, D4 …), af hverju einfaldur frekar en þrefaldur, og hvað gerist ef pílan lendir í einföldum í stað þrefalds
+- Bendir á aukatilraun þegar leiðin notar færri pílur en eru eftir
+- Ef ekki er hægt að klára (t.d. bogey-tölur 159, 162, 163, 165, 166, 168, 169) mælir hann með uppsetningu sem skilur eftir góðan útgang fyrir næstu umferð
+- Langt frá útgangi: skora sem mest (T20)
+- Fyrsta skýringin sést alltaf; „Meira“ sýnir allar
+- Uppfærist eftir hverja pílu
 
 ## Leikjareglur
 
@@ -190,7 +193,7 @@ darts-overlay/
 │  ├─ control.html            # Stiga innsláttur UI
 │  ├─ control.css             # Nútímalegur dökkur þema
 │  ├─ control.js              # Leikja stjórnar rökfræði
-│  ├─ checkoutAdvice.js       # Gumma Lilla checkout töflur (2-170)
+│  ├─ checkoutAdvice.js       # Gummi Lilla: ráð og útskýringar
 │  ├─ gameState.js            # Staða stjórnun
 │  ├─ handlers.js             # Event handlers
 │  ├─ ui.js                   # UI uppfærslur
@@ -373,7 +376,7 @@ Breyttu `overlay/overlay.css` - leitaðu að litum gildum:
 
 ### Breyta Gumma Lilla Ráðum
 
-Breyttu `control/checkoutAdvice.js` til að sérsníða checkout tillögur fyrir hvert stig (2-170).
+Leiðirnar eru reiknaðar í `shared/checkout.js` (ein útgangsvél fyrir stjórnborð, yfirlag og þjón). Þar er hægt að breyta því hvaða tvöfalda er best að enda á (`DOUBLE_COST`) og hversu mikið aukapíla eða þrefaldur kostar. Textinn sem Gummi Lilla segir er í `control/checkoutAdvice.js`.
 
 ### Aðlaga Overlay Stærð
 

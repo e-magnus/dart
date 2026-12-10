@@ -501,75 +501,11 @@ function updateCheckoutSuggestion(playerIndex) {
   const checkoutElement = document.getElementById(`p${playerIndex + 1}-checkout`);
   if (!checkoutElement) return;
 
-  const checkouts = {
-    2: 'D1',
-    3: 'S1, D1',
-    4: 'D2',
-    5: 'S1, D2',
-    6: 'D3',
-    7: 'S1, D3',
-    8: 'D4',
-    9: 'S1, D4',
-    10: 'D5',
-    11: 'S1, D5',
-    12: 'D6',
-    13: 'S1, D6',
-    14: 'D7',
-    15: 'S1, D7',
-    16: 'D8',
-    17: 'S1, D8',
-    18: 'D9',
-    19: 'S1, D9',
-    20: 'D10',
-    21: 'S1, D10',
-    22: 'D11',
-    23: 'S1, D11',
-    24: 'D12',
-    25: 'S1, D12',
-    26: 'D13',
-    27: 'S1, D13',
-    28: 'D14',
-    29: 'S1, D14',
-    30: 'D15',
-    31: 'S1, D15',
-    32: 'D16',
-    33: 'S1, D16',
-    34: 'D17',
-    35: 'S1, D17',
-    36: 'D18',
-    37: 'S1, D18',
-    38: 'D19',
-    39: 'S1, D19',
-    40: 'D20',
-    41: 'S1, D20',
-    42: 'T14',
-    43: 'T15, D4',
-    44: 'D20, D2',
-    45: 'T15',
-    46: 'S10, D18',
-    47: 'T17, D1',
-    48: 'S8, D20',
-    49: 'T19, D1',
-    50: 'D25',
-    51: 'T17',
-    52: 'T16, D2',
-    53: 'T19, D2',
-    54: 'T16, D3',
-    55: 'T15, D10',
-    56: 'T18, D2',
-    57: 'T19',
-    58: 'T16, D5',
-    59: 'T13, D10',
-    60: 'T20',
-  };
 
-  if (score <= 2 || score > 501) {
-    checkoutElement.textContent = '—';
-  } else if (checkouts[score]) {
-    checkoutElement.textContent = checkouts[score];
-  } else {
-    checkoutElement.textContent = '—';
-  }
+  // Sama útgangsvél og Gummi Lilla og þjónninn nota (shared/checkout.js)
+  const route =
+    typeof PilaCheckout !== 'undefined' ? PilaCheckout.formatCheckout(score, 3) : '';
+  checkoutElement.textContent = route || '—';
 }
 
 /**

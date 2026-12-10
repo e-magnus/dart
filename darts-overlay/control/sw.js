@@ -1,9 +1,11 @@
-const CACHE_NAME = 'pila-control-v3';
+const CACHE_NAME = 'pila-control-v4';
 const ASSETS = [
   '/control/control.html',
   '/control/control.css',
   '/control/index.js',
   '/control/ui.js',
+  '/shared/checkout.js',
+  '/control/checkoutAdvice.js',
   '/control/connection.js',
   '/control/handlers.js',
   '/control/gameState.js',

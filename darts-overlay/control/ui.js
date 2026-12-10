@@ -492,52 +492,78 @@ function updateGummiLilliAdvice() {
     return;
   }
 
-  // Calculate remaining score after current round
-  const currentRoundScore = typeof getCurrentRoundScore === 'function' ? getCurrentRoundScore() : 0;
-  const remainingScore = activePlayer.score - currentRoundScore;
-
-  // Helper function to remove "S" prefix from single numbers
-  const stripSingles = notation => {
-    if (!notation) {
-      return '';
-    }
-    // Replace "S" followed by a number with just the number
-    return notation.replace(/S(\d+)/g, '$1');
-  };
-
-  // Helper function to make numbers bold (wrap in <strong> tags)
-  const makeBold = notation => {
-    if (!notation) {
-      return '';
-    }
-    // Match T/D/S followed by numbers, or just numbers, or SB/DB
-    return notation.replace(/(T|D)(\d+)|(\d+)|(SB|DB)/g, match => {
-      return `<strong>${match}</strong>`;
-    });
-  };
-
-  // Get advice from checkoutAdvice.js
-  if (typeof getCheckoutAdvice === 'function') {
-    const advice = getCheckoutAdvice(remainingScore);
-
-    if (advice && advice.maelt_med) {
-      // Strip "S" and make numbers bold
-      let maeltMed = stripSingles(advice.maelt_med);
-      maeltMed = makeBold(maeltMed);
-
-      // Build single-line text (without alternative)
-      const text = `Gumma Lilla ráðleggur: ${maeltMed}`;
-
-      adviceText.innerHTML = text;
-      adviceContainer.classList.remove('hidden');
-    } else {
-      // No checkout available - show encouragement message
-      const text = 'Gumma Lilla ráðlegur þér að skora sem flest stig!';
-      adviceText.innerHTML = text;
-      adviceContainer.classList.remove('hidden');
-    }
-  } else {
+  if (gameState.bullUpPhase) {
     adviceContainer.classList.add('hidden');
+    return;
+  }
+
+  // Staða eftir pílurnar sem búið er að kasta, og pílur eftir í umferðinni
+  const currentRoundScore = typeof getCurrentRoundScore === 'function' ? getCurrentRoundScore() : 0;
+  const dartsThrown = typeof getCurrentDartCount === 'function' ? getCurrentDartCount() : 0;
+  const remainingScore = activePlayer.score - currentRoundScore;
+  const dartsLeft = 3 - dartsThrown;
+
+  const advice =
+    dartsLeft > 0 && typeof getGummiAdvice === 'function'
+      ? getGummiAdvice(remainingScore, dartsLeft)
+      : null;
+
+  if (!advice) {
+    adviceContainer.classList.add('hidden');
+    return;
+  }
+
+  const escapeHtml = text =>
+    String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  // Næsta píla feitletruð og stærri, restin af leiðinni á eftir
+  const routeHtml = advice.route
+    .map((dart, i) =>
+      i === 0
+        ? `<strong class="gummi-lilli-next">${escapeHtml(dart)}</strong>`
+        : `<strong>${escapeHtml(dart)}</strong>`
+    )
+    .join(' · ');
+
+  // Fyrsta skýringin sést alltaf; hinar eftir smell á "Meira" (sparar pláss fyrir talnaborðið)
+  const expanded = isGummiExpanded();
+  const extra = advice.why.length > 1;
+  const toggle = extra
+    ? ` <button type="button" class="gummi-lilli-more" aria-expanded="${expanded}">${
+        expanded ? 'Minna ▴' : 'Meira ▾'
+      }</button>`
+    : '';
+  adviceText.innerHTML = `Gummi Lilla ráðleggur: ${routeHtml}${toggle}`;
+
+  const whyEl = document.getElementById('gummi-lilli-why');
+  if (whyEl) {
+    const lines = expanded ? advice.why : advice.why.slice(0, 1);
+    whyEl.innerHTML = lines.map(line => `<div>${escapeHtml(line)}</div>`).join('');
+  }
+
+  const moreBtn = adviceText.querySelector('.gummi-lilli-more');
+  if (moreBtn) {
+    moreBtn.addEventListener('click', () => {
+      setGummiExpanded(!isGummiExpanded());
+      updateGummiLilliAdvice();
+    });
+  }
+  adviceContainer.classList.remove('hidden');
+}
+
+function isGummiExpanded() {
+  try {
+    return localStorage.getItem('darts_gummiExpanded') === 'true';
+  } catch (e) {
+    return false;
+  }
+}
+
+function setGummiExpanded(value) {
+  try {
+    localStorage.setItem('darts_gummiExpanded', value ? 'true' : 'false');
+  } catch (e) {
+    // ignore
   }
 }
 

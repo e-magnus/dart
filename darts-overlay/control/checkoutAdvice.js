@@ -1,1046 +1,204 @@
 /**
- * Checkout Advice System - Gummi Lilli
- * Professional dart checkout recommendations with alternatives
+ * Gummi Lilla – ráðgjafi fyrir óreynda pílukastara
  *
- * Format:
- * S = Single (einfaldur)
- * D = Double (tvöfaldur)
- * T = Triple (þrefaldur)
- * SB = Single Bull (25 stig)
- * DB = Double Bull (50 stig - bull's eye)
+ * Byggir á útgangsvélinni (shared/checkout.js) og segir:
+ * - hvert á að kasta NÆSTU pílu, miðað við hve margar pílur eru eftir í umferðinni,
+ * - af hverju (hvaða tvöfaldur og hvers vegna, einfaldur vs. þrefaldur),
+ * - hvað gerist ef pílan lendir í einföldum í stað þrefalds/tvöfalds.
  */
 
-const checkoutAdvice = {
-  2: {
-    tegund: 'Útgangur',
-    maelt_med: 'D1',
-    varaleid: null,
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  3: {
-    tegund: 'Útgangur',
-    maelt_med: 'S1, D1',
-    varaleid: null,
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  4: {
-    tegund: 'Útgangur',
-    maelt_med: 'D2',
-    varaleid: 'S2, D1',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  5: {
-    tegund: 'Útgangur',
-    maelt_med: 'S1, D2',
-    varaleid: 'T1, D1',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  6: {
-    tegund: 'Útgangur',
-    maelt_med: 'D3',
-    varaleid: 'D1, D2',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  7: {
-    tegund: 'Útgangur',
-    maelt_med: 'S3, D2',
-    varaleid: 'S3, D2',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  8: {
-    tegund: 'Útgangur',
-    maelt_med: 'D4',
-    varaleid: 'S4, D2',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  9: {
-    tegund: 'Útgangur',
-    maelt_med: 'S1, D4',
-    varaleid: 'S5, D2',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  10: {
-    tegund: 'Útgangur',
-    maelt_med: 'D5',
-    varaleid: 'D1, D4',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  11: {
-    tegund: 'Útgangur',
-    maelt_med: 'S7, D2',
-    varaleid: 'S3, D4',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  12: {
-    tegund: 'Útgangur',
-    maelt_med: 'D6',
-    varaleid: 'S4, D4',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  13: {
-    tegund: 'Útgangur',
-    maelt_med: 'S9, D2',
-    varaleid: 'S5, D4',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  14: {
-    tegund: 'Útgangur',
-    maelt_med: 'D7',
-    varaleid: 'D1, D6',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  15: {
-    tegund: 'Útgangur',
-    maelt_med: 'S7, D4',
-    varaleid: 'S3, D6',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  16: {
-    tegund: 'Útgangur',
-    maelt_med: 'D8',
-    varaleid: 'S4, D6',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  17: {
-    tegund: 'Útgangur',
-    maelt_med: 'S1, D8',
-    varaleid: 'S5, D6',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  18: {
-    tegund: 'Útgangur',
-    maelt_med: 'D9',
-    varaleid: 'D1, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  19: {
-    tegund: 'Útgangur',
-    maelt_med: 'S3, D8',
-    varaleid: 'S3, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  20: {
-    tegund: 'Útgangur',
-    maelt_med: 'D10',
-    varaleid: 'D2, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  21: {
-    tegund: 'Útgangur',
-    maelt_med: 'S5, D8',
-    varaleid: 'T1, S2, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  22: {
-    tegund: 'Útgangur',
-    maelt_med: 'D11',
-    varaleid: 'S6, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  23: {
-    tegund: 'Útgangur',
-    maelt_med: 'S7, D8',
-    varaleid: 'T2, S1, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  24: {
-    tegund: 'Útgangur',
-    maelt_med: 'D12',
-    varaleid: 'D4, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  25: {
-    tegund: 'Útgangur',
-    maelt_med: 'S9, D8',
-    varaleid: 'T3, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  26: {
-    tegund: 'Útgangur',
-    maelt_med: 'D13',
-    varaleid: 'D5, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  27: {
-    tegund: 'Útgangur',
-    maelt_med: 'S11, D8',
-    varaleid: 'S8, T1, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  28: {
-    tegund: 'Útgangur',
-    maelt_med: 'D14',
-    varaleid: 'T4, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  29: {
-    tegund: 'Útgangur',
-    maelt_med: 'S13, D8',
-    varaleid: 'S12, S1, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  30: {
-    tegund: 'Útgangur',
-    maelt_med: 'D15',
-    varaleid: 'D7, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  31: {
-    tegund: 'Útgangur',
-    maelt_med: 'S15, D8',
-    varaleid: 'T5, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  32: {
-    tegund: 'Útgangur',
-    maelt_med: 'D16',
-    varaleid: 'S16, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  33: {
-    tegund: 'Útgangur',
-    maelt_med: 'S17, D8',
-    varaleid: 'S17, D8',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  34: {
-    tegund: 'Útgangur',
-    maelt_med: 'D17',
-    varaleid: 'D1, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  35: {
-    tegund: 'Útgangur',
-    maelt_med: 'S19, D8',
-    varaleid: 'S3, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  36: {
-    tegund: 'Útgangur',
-    maelt_med: 'D18',
-    varaleid: 'D2, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  37: {
-    tegund: 'Útgangur',
-    maelt_med: 'S17, D10',
-    varaleid: 'T1, S2, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  38: {
-    tegund: 'Útgangur',
-    maelt_med: 'D19',
-    varaleid: 'S6, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  39: {
-    tegund: 'Útgangur',
-    maelt_med: 'S19, D10',
-    varaleid: 'T2, S1, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  40: {
-    tegund: 'Útgangur',
-    maelt_med: 'D20',
-    varaleid: 'S8, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  41: {
-    tegund: 'Útgangur',
-    maelt_med: 'S9, D16',
-    varaleid: 'S9, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  42: {
-    tegund: 'Útgangur',
-    maelt_med: 'S10, D16',
-    varaleid: 'D1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  43: {
-    tegund: 'Útgangur',
-    maelt_med: 'S11, D16',
-    varaleid: 'S3, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  44: {
-    tegund: 'Útgangur',
-    maelt_med: 'S12, D16',
-    varaleid: 'D2, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  45: {
-    tegund: 'Útgangur',
-    maelt_med: 'S13, D16',
-    varaleid: 'T1, S2, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  46: {
-    tegund: 'Útgangur',
-    maelt_med: 'S14, D16',
-    varaleid: 'S6, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  47: {
-    tegund: 'Útgangur',
-    maelt_med: 'S15, D16',
-    varaleid: 'T2, S1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  48: {
-    tegund: 'Útgangur',
-    maelt_med: 'S16, D16',
-    varaleid: 'D4, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  49: {
-    tegund: 'Útgangur',
-    maelt_med: 'S17, D16',
-    varaleid: 'T3, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  50: {
-    tegund: 'Útgangur',
-    maelt_med: 'S10, D20',
-    varaleid: 'DB',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  51: {
-    tegund: 'Útgangur',
-    maelt_med: 'S19, D16',
-    varaleid: 'S8, T1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  52: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, D16',
-    varaleid: 'T4, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  53: {
-    tegund: 'Útgangur',
-    maelt_med: 'S13, D20',
-    varaleid: 'S12, S1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  54: {
-    tegund: 'Útgangur',
-    maelt_med: 'S14, D20',
-    varaleid: 'D7, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  55: {
-    tegund: 'Útgangur',
-    maelt_med: 'S15, D20',
-    varaleid: 'T5, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  56: {
-    tegund: 'Útgangur',
-    maelt_med: 'S16, D20',
-    varaleid: 'D8, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  57: {
-    tegund: 'Útgangur',
-    maelt_med: 'S17, D20',
-    varaleid: 'S16, S1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  58: {
-    tegund: 'Útgangur',
-    maelt_med: 'S18, D20',
-    varaleid: 'T6, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  59: {
-    tegund: 'Útgangur',
-    maelt_med: 'S19, D20',
-    varaleid: 'S18, S1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  60: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, D20',
-    varaleid: 'D10, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  61: {
-    tegund: 'Útgangur',
-    maelt_med: 'T7, D20',
-    varaleid: 'S20, S1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  62: {
-    tegund: 'Útgangur',
-    maelt_med: 'D11, D20',
-    varaleid: 'S20, S2, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  63: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, T1, D20',
-    varaleid: 'S20, S3, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  64: {
-    tegund: 'Útgangur',
-    maelt_med: 'T8, D20',
-    varaleid: 'D12, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  65: {
-    tegund: 'Útgangur',
-    maelt_med: 'SB, D20',
-    varaleid: 'S20, S5, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  66: {
-    tegund: 'Útgangur',
-    maelt_med: 'D13, D20',
-    varaleid: 'S20, T2, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  67: {
-    tegund: 'Útgangur',
-    maelt_med: 'T9, D20',
-    varaleid: 'S20, S7, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  68: {
-    tegund: 'Útgangur',
-    maelt_med: 'D14, D20',
-    varaleid: 'S20, S8, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  69: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, S9, D20',
-    varaleid: 'S20, T3, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  70: {
-    tegund: 'Útgangur',
-    maelt_med: 'T10, D20',
-    varaleid: 'D15, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  71: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, S11, D20',
-    varaleid: 'S19, S12, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  72: {
-    tegund: 'Útgangur',
-    maelt_med: 'D16, D20',
-    varaleid: 'S20, S12, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  73: {
-    tegund: 'Útgangur',
-    maelt_med: 'T11, D20',
-    varaleid: 'S20, S13, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  74: {
-    tegund: 'Útgangur',
-    maelt_med: 'D17, D20',
-    varaleid: 'S20, S14, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  75: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, S15, D20',
-    varaleid: 'S19, S16, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  76: {
-    tegund: 'Útgangur',
-    maelt_med: 'T12, D20',
-    varaleid: 'D18, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  77: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, S17, D20',
-    varaleid: 'S19, S18, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  78: {
-    tegund: 'Útgangur',
-    maelt_med: 'D19, D20',
-    varaleid: 'S20, S18, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  79: {
-    tegund: 'Útgangur',
-    maelt_med: 'T13, D20',
-    varaleid: 'S20, S19, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  80: {
-    tegund: 'Útgangur',
-    maelt_med: 'D20, D20',
-    varaleid: 'S20, S20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  81: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, T7, D20',
-    varaleid: 'S17, T8, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  82: {
-    tegund: 'Útgangur',
-    maelt_med: 'T14, D20',
-    varaleid: 'S18, T8, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  83: {
-    tegund: 'Útgangur',
-    maelt_med: 'S19, T8, D20',
-    varaleid: 'S18, SB, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  84: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, T8, D20',
-    varaleid: 'S19, SB, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  85: {
-    tegund: 'Útgangur',
-    maelt_med: 'T15, D20',
-    varaleid: 'S20, SB, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  86: {
-    tegund: 'Útgangur',
-    maelt_med: 'S19, T9, D20',
-    varaleid: 'T15, S1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  87: {
-    tegund: 'Útgangur',
-    maelt_med: 'S20, T9, D20',
-    varaleid: 'T15, S2, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  88: {
-    tegund: 'Útgangur',
-    maelt_med: 'T16, D20',
-    varaleid: 'S18, T10, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  89: {
-    tegund: 'Útgangur',
-    maelt_med: 'T16, S1, D20',
-    varaleid: 'S19, T10, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  90: {
-    tegund: 'Útgangur',
-    maelt_med: 'DB, D20',
-    varaleid: 'S20, T10, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  91: {
-    tegund: 'Útgangur',
-    maelt_med: 'T17, D20',
-    varaleid: 'T16, T1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  92: {
-    tegund: 'Útgangur',
-    maelt_med: 'T17, S1, D20',
-    varaleid: 'T16, S4, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  93: {
-    tegund: 'Útgangur',
-    maelt_med: 'T17, S2, D20',
-    varaleid: 'S20, T11, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  94: {
-    tegund: 'Útgangur',
-    maelt_med: 'T18, D20',
-    varaleid: 'T17, T1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  95: {
-    tegund: 'Útgangur',
-    maelt_med: 'T18, S1, D20',
-    varaleid: 'T17, S4, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  96: {
-    tegund: 'Útgangur',
-    maelt_med: 'T18, S2, D20',
-    varaleid: 'T17, S5, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  97: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, D20',
-    varaleid: 'T18, T1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  98: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, S1, D20',
-    varaleid: 'T18, S4, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  99: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, S2, D20',
-    varaleid: 'T18, S5, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  100: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, D20',
-    varaleid: 'T19, T1, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  101: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S1, D20',
-    varaleid: 'T19, S4, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  102: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S2, D20',
-    varaleid: 'T19, S5, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  103: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T1, D20',
-    varaleid: 'T20, S3, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  104: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S4, D20',
-    varaleid: 'T19, S7, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  105: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S5, D20',
-    varaleid: 'T19, S8, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  106: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T2, D20',
-    varaleid: 'T20, S6, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  107: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S7, D20',
-    varaleid: 'T18, S13, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  108: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S8, D20',
-    varaleid: 'T19, S11, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  109: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S9, D20',
-    varaleid: 'T20, T3, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  110: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, S13, D20',
-    varaleid: 'T20, S10, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  111: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S11, D20',
-    varaleid: 'T19, S14, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  112: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S12, D20',
-    varaleid: 'T19, S15, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  113: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S13, D20',
-    varaleid: 'T19, S16, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  114: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S14, D20',
-    varaleid: 'T19, S17, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  115: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S15, D20',
-    varaleid: 'T19, S18, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  116: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S16, D20',
-    varaleid: 'T19, S19, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  117: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S17, D20',
-    varaleid: 'T19, S20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  118: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S18, D20',
-    varaleid: 'T20, T6, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  119: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S19, D20',
-    varaleid: 'S19, T20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  120: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, S20, D20',
-    varaleid: 'S20, T20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  121: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T7, D20',
-    varaleid: 'T19, T8, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  122: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, SB, D20',
-    varaleid: 'T20, D11, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  123: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, D13, D20',
-    varaleid: 'T17, D16, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  124: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T8, D20',
-    varaleid: 'T19, T9, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  125: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, SB, D20',
-    varaleid: 'T19, D14, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  126: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, D13, D20',
-    varaleid: 'T18, D16, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  127: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T9, D20',
-    varaleid: 'T19, T10, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  128: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, D14, D20',
-    varaleid: 'T18, D17, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  129: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, D16, D20',
-    varaleid: 'T17, D19, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  130: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T10, D20',
-    varaleid: 'T18, T12, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  131: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, D17, D20',
-    varaleid: 'T17, D20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  132: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, D16, D20',
-    varaleid: 'T18, D19, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  133: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, T12, D20',
-    varaleid: 'T20, T11, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  134: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, D17, D20',
-    varaleid: 'T18, D20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  135: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, D19, D20',
-    varaleid: 'T15, DB, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  136: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T12, D20',
-    varaleid: 'T19, T13, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  137: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, D20, D20',
-    varaleid: 'D20, T19, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  138: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, D19, D20',
-    varaleid: 'T16, DB, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  139: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T13, D20',
-    varaleid: 'T19, T14, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  140: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, D20, D20',
-    varaleid: 'D20, T20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  141: {
-    tegund: 'Útgangur',
-    maelt_med: 'T17, DB, D20',
-    varaleid: 'DB, T17, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  142: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T14, D20',
-    varaleid: 'T19, T15, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  143: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T17, D16',
-    varaleid: 'T19, T18, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  144: {
-    tegund: 'Útgangur',
-    maelt_med: 'T18, DB, D20',
-    varaleid: 'DB, T18, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  145: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T15, D20',
-    varaleid: 'T19, T16, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  146: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T18, D16',
-    varaleid: 'T19, T19, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  147: {
-    tegund: 'Útgangur',
-    maelt_med: 'T19, DB, D20',
-    varaleid: 'DB, T19, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  148: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T16, D20',
-    varaleid: 'T19, T17, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  149: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T19, D16',
-    varaleid: 'T19, T20, D16',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  150: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, DB, D20',
-    varaleid: 'DB, T20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  151: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T17, D20',
-    varaleid: 'T19, T18, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  152: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T20, D16',
-    varaleid: 'T20, T18, D19',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  153: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T19, D18',
-    varaleid: 'T19, T20, D18',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  154: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T18, D20',
-    varaleid: 'T19, T19, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  155: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T19, D19',
-    varaleid: 'T19, T20, D19',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  156: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T20, D18',
-    varaleid: null,
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  157: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T19, D20',
-    varaleid: 'T19, T20, D20',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  158: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T20, D19',
-    varaleid: 'T20, T16, DB',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  159: {
-    tegund: 'Uppsetning (bogey)',
-    maelt_med: 'T20, T19, T18',
-    varaleid: 'T19, T20, T18',
-    athugasemd: 'Uppsetning, ekki hægt að klára í þremur köstum.',
-  },
-  160: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T20, D20',
-    varaleid: null,
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  161: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T17, DB',
-    varaleid: 'T19, T18, DB',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  162: {
-    tegund: 'Uppsetning (bogey)',
-    maelt_med: 'T20, T20, T18',
-    varaleid: 'T19, T19, T20',
-    athugasemd: 'Uppsetning, ekki hægt að klára í þremur köstum.',
-  },
-  163: {
-    tegund: 'Uppsetning (bogey)',
-    maelt_med: 'T20, T19, T20',
-    varaleid: 'T19, T20, T20',
-    athugasemd: 'Uppsetning, ekki hægt að klára í þremur köstum.',
-  },
-  164: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T18, DB',
-    varaleid: 'T19, T19, DB',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  165: {
-    tegund: 'Uppsetning (bogey)',
-    maelt_med: 'T20, T19, T20',
-    varaleid: 'T19, T20, T20',
-    athugasemd: 'Uppsetning, ekki hægt að klára í þremur köstum.',
-  },
-  166: {
-    tegund: 'Uppsetning (bogey)',
-    maelt_med: 'T20, T20, T20',
-    varaleid: null,
-    athugasemd: 'Uppsetning, ekki hægt að klára í þremur köstum.',
-  },
-  167: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T19, DB',
-    varaleid: 'T19, T20, DB',
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-  168: {
-    tegund: 'Uppsetning (bogey)',
-    maelt_med: 'T20, T20, T20',
-    varaleid: null,
-    athugasemd: 'Uppsetning, ekki hægt að klára í þremur köstum.',
-  },
-  169: {
-    tegund: 'Uppsetning (bogey)',
-    maelt_med: 'T20, T19, T20',
-    varaleid: 'T19, T20, T20',
-    athugasemd: 'Uppsetning, ekki hægt að klára í þremur köstum.',
-  },
-  170: {
-    tegund: 'Útgangur',
-    maelt_med: 'T20, T20, DB',
-    varaleid: null,
-    athugasemd: 'Ljúktu á tvöfaldri (D) eða bull (DB).',
-  },
-};
+const PilaCheckoutEngine =
+  typeof PilaCheckout !== 'undefined'
+    ? PilaCheckout // eslint-disable-line no-undef
+    : typeof require === 'function'
+      ? require('../shared/checkout.js')
+      : null;
 
-/**
- * Get checkout advice for a given score
- * @param {number} score - Remaining score (2-170)
- * @returns {Object|null} - Advice object or null if no advice available
- */
-function getCheckoutAdvice(score) {
-  if (score < 2 || score > 170) {
+const BOGEY_NUMBERS_TEXT = '159, 162, 163, 165, 166, 168 og 169';
+
+// "með einni pílu" (þágufall)
+function dartsWord(k) {
+  return ['', 'einni pílu', 'tveimur pílum', 'þremur pílum'][k] || `${k} pílum`;
+}
+
+// "þarf tvær pílur" (þolfall)
+function dartsAccusative(k) {
+  return ['', 'eina pílu', 'tvær pílur', 'þrjár pílur'][k] || `${k} pílur`;
+}
+
+// "af þremur" (þágufall)
+function countDative(k) {
+  return ['', 'einni', 'tveimur', 'þremur'][k] || String(k);
+}
+
+// Þolfall: "Miðaðu á þrefaldan 20 (T20)"
+function describeTarget(d) {
+  if (d.n === 25) {
+    return d.m === 2 ? 'Bull (miðjuna, 50)' : 'ytri miðjuna (25)';
+  }
+  if (d.m === 3) {
+    return `þrefaldan ${d.n} (T${d.n})`;
+  }
+  if (d.m === 2) {
+    return `tvöfaldan ${d.n} (D${d.n})`;
+  }
+  return `einfaldan ${d.n}`;
+}
+
+// Nefnifall: "þrefaldur 20 (T20)"
+function describeDart(d) {
+  if (d.n === 25) {
+    return d.m === 2 ? 'Bull (miðjan, 50)' : 'ytri miðjan (25)';
+  }
+  if (d.m === 3) {
+    return `þrefaldur ${d.n} (T${d.n})`;
+  }
+  if (d.m === 2) {
+    return `tvöfaldur ${d.n} (D${d.n})`;
+  }
+  return `einfaldur ${d.n}`;
+}
+
+function routeText(checkout) {
+  return checkout ? checkout.labels.join(' ') : '';
+}
+
+// Af hverju er gott að enda á þessum tvöfalda?
+function doubleTip(d) {
+  if (d.n === 25) {
+    return 'Bull (miðjan, 50) telst tvöfaldur og má enda á henni. Ytri miðjan (25) dugar ekki.';
+  }
+  const n = d.n;
+  if (n === 16) {
+    return 'D16 er uppáhald margra: hittirðu einfaldan 16 áttu 16 eftir (D8), svo 8 (D4). Hægt að helminga sig niður.';
+  }
+  if (n === 20) {
+    return 'D20 er efst á borðinu, þar sem T20-pílurnar lenda hvort sem er. Einfaldur 20 skilur eftir 20 (D10).';
+  }
+  if (n === 1) {
+    return 'D1 er síðasta úrræðið: hittirðu einfaldan 1 er staðan 1, og það er sprenging (bust).';
+  }
+  if (n % 2 === 0) {
+    return `Jöfn tala er góð: hittirðu einfaldan ${n} áttu ${n} eftir, sem er D${n / 2}.`;
+  }
+  return `D${n} er oddatala: hittirðu einfaldan ${n} áttu oddatölu eftir og þarft eina pílu til að jafna.`;
+}
+
+// Hvað gerist ef pílan lendir í einföldum reit í stað þess sem miðað var á?
+function missText(score, d, dartsAfter) {
+  if (d.m === 1 || d.n === 25) {
     return null;
   }
+  const leave = score - d.n;
+  if (leave < 2) {
+    return null;
+  }
+  const word = d.m === 3 ? 'þrefalds' : 'tvöfalds';
+  const start = `Ef þú hittir einfaldan ${d.n} í stað ${word} áttu ${leave} eftir`;
+  if (dartsAfter === 0) {
+    return `${start}.`;
+  }
+  const c = PilaCheckoutEngine.findCheckout(leave, dartsAfter);
+  if (c) {
+    return `${start}, sem er enn útgangur: ${routeText(c)}.`;
+  }
+  return `${start}; þá er ekki hægt að klára í þessari umferð og þú setur upp fyrir þá næstu.`;
+}
 
-  return checkoutAdvice[score] || null;
+/**
+ * Ráð fyrir næstu pílu.
+ * @param {number} score - Staða eftir pílurnar sem þegar er búið að kasta í umferðinni
+ * @param {number} dartsLeft - Pílur eftir í umferðinni (1-3)
+ * @returns {{ kind: string, route: string[], why: string[] } | null}
+ *   kind: 'finish' (næsta píla getur klárað), 'checkout' (leið út í umferðinni),
+ *         'setup' (ekki hægt að klára, setja upp), 'score' (langt í útgang)
+ */
+function getGummiAdvice(score, dartsLeft = 3) {
+  if (!PilaCheckoutEngine || !Number.isInteger(score) || score < 2) {
+    return null;
+  }
+  const k = Math.max(1, Math.min(3, Number(dartsLeft) || 3));
+  const checkout = PilaCheckoutEngine.findCheckout(score, k);
+
+  // 1) Hægt að klára í þessari umferð
+  if (checkout) {
+    const [first, ...rest] = checkout.darts;
+    const finalDart = checkout.darts[checkout.darts.length - 1];
+    const why = [];
+
+    if (rest.length === 0) {
+      why.push(`Þú átt ${score} eftir: það er nákvæmlega ${describeDart(first)}.`);
+      // Með aukapílur er gagnlegast að vita hvað gerist ef pílan lendir í einföldum;
+      // með síðustu pílunni: af hverju þessi tvöfaldur er góður
+      const miss = k > 1 ? missText(score, first, k - 1) : null;
+      why.push(miss || doubleTip(first));
+      return { kind: 'finish', route: checkout.labels, why };
+    }
+
+    const afterFirst = score - PilaCheckoutEngine.value(first);
+    const restRoute = rest.map(PilaCheckoutEngine.label).join(' ');
+    why.push(
+      `Miðaðu á ${describeTarget(first)}: þá áttu ${afterFirst} eftir, sem er ${restRoute}.`
+    );
+    if (first.m === 1 && first.n !== 25) {
+      why.push('Einfaldi reiturinn er stór og auðvelt að hitta; óþarfi að taka áhættu á þreföldum.');
+    } else {
+      const miss = missText(score, first, k - 1);
+      if (miss) {
+        why.push(miss);
+      }
+    }
+    if (checkout.darts.length < k) {
+      why.push(
+        `Leiðin þarf bara ${dartsAccusative(checkout.darts.length)} af ${countDative(k)}, svo þú átt aukatilraun á ${PilaCheckoutEngine.label(finalDart)} ef fyrsta tilraunin klikkar.`
+      );
+    } else {
+      why.push(doubleTip(finalDart));
+    }
+    return { kind: 'checkout', route: checkout.labels, why };
+  }
+
+  // 2) Ekki hægt að klára: setja upp fyrir næstu umferð eða skora
+  const plan = PilaCheckoutEngine.planSetup(score, k);
+  if (!plan) {
+    return null;
+  }
+  const why = [];
+
+  if (plan.leave > 170) {
+    why.push('Of langt í útgang: nú snýst þetta um að skora sem mest. T20 gefur 60 stig.');
+    if (score <= 350) {
+      why.push(
+        `Markmiðið er að komast niður fyrir 170, en helst ekki á tölu sem ekki er hægt að klára (${BOGEY_NUMBERS_TEXT}).`
+      );
+    } else {
+      why.push('Ef aðrar pílur skyggja á T20 er T19 góður varakostur.');
+    }
+    return { kind: 'score', route: [plan.labels[0]], why };
+  }
+
+  if (score <= 170 && k === 3 && PilaCheckoutEngine.isBogey(score)) {
+    why.push(`${score} er „bogey“-tala: hana er ekki hægt að klára í einni umferð.`);
+  } else if (score <= 170) {
+    why.push(`Ekki hægt að klára ${score} með ${dartsWord(k)}. Settu upp fyrir næstu umferð.`);
+  } else {
+    why.push(`${score} er of hátt til að klára núna (útgangur er mögulegur frá 170).`);
+  }
+
+  const leaveRoute = routeText(plan.leaveCheckout);
+  const oneDartLeave = plan.leaveCheckout && plan.leaveCheckout.darts.length === 1;
+  why.push(
+    `${plan.labels.join(' ')} skilur eftir ${plan.leave}${
+      leaveRoute ? `, sem er ${leaveRoute}${oneDartLeave ? ' (beint á tvöfaldan)' : ''}` : ''
+    }.`
+  );
+  if (score <= 60) {
+    why.push('Passaðu að fara ekki niður í 1 eða lægra: þá er það sprenging (bust) og umferðin telst ekki.');
+  }
+  return { kind: 'setup', route: plan.labels, why };
 }
 
 // Export for testing (Node.js environment)
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { getCheckoutAdvice };
+  module.exports = { getGummiAdvice, describeDart, describeTarget, doubleTip };
 }
