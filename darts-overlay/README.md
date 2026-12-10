@@ -20,7 +20,7 @@ Fullkomið, offline darts stigatafla og OBS sendingar-overlay kerfi fyrir samkep
 
 ✅ **Gáfaðir Eiginleikar**
 
-- **Gumma Lilla gefur góð ráð 🎯** - rauntíma checkout tillögur (2-170) frá staðbundinni töflu
+- **Gummi Lilla gefur góð ráð 🎯** - rauntíma checkout tillögur (2-170) frá staðbundinni töflu
 - Lifandi stig uppfærslur í gegnum WebSocket
 - Virkur leikmaður vísar með púls animation
 - Afturkalla síðasta kast
@@ -134,7 +134,7 @@ Sýnir núverandi virkan leikmann, stig, legs unnið, og leikjarstöðu.
 
 ### Gumma Lilla 🎯
 
-- **Sjálfgefið er slökkt á Gumma Lilla**. Þú þarft að haka við "Gumma Lilla gefur góð ráð 🎯" til að virkja ráðgjöf fyrir hvern nýjan leik.
+- **Sjálfgefið er slökkt á Gumma Lilla**. Þú þarft að haka við "Gummi Lilla gefur góð ráð 🎯" til að virkja ráðgjöf fyrir hvern nýjan leik.
 - Fær checkout tillögur fyrir stig 2-170
 - Sýnir "Gumma Lilla ráðlegur þér að skora sem flest stig!" þegar engin checkout eru möguleg
 - Uppfærist sjálfkrafa eftir hvert kast
