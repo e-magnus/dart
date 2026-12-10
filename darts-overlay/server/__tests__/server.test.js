@@ -352,6 +352,46 @@ describe('server.js yfir WebSocket', () => {
     c.close();
   });
 
+  test('Killer: heill leikur yfir þjón, úr leik er sleppt í röðinni', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'resetGame', playerCount: 3 });
+    await c.action({ type: 'updateGameMode', gameMode: 'killer', gameOptions: { lives: 3 } });
+    const ms = rooms.get(roomId).modeState;
+    expect(new Set(ms.numbers).size).toBe(3);
+    // Stilla tölur til að geta prófað
+    ms.numbers = [7, 12, 3];
+    const d = (value, multiplier = 1) => ({ value, multiplier });
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(7, 2), d(12, 2), d(12, 2)] });
+    await c.action({ type: 'round', playerIndex: 1, darts: [d(1), d(1), d(1)] });
+    await c.action({ type: 'round', playerIndex: 2, darts: [d(1), d(1), d(1)] });
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(12, 2)] }); // Sigga úr leik
+    let st = rooms.get(roomId);
+    expect(st.modeState.lives[1]).toBe(0);
+    expect(st.players[2].isActive).toBe(true); // Sigga sleppt
+    await c.action({ type: 'round', playerIndex: 2, darts: [d(1)] });
+    expect(rooms.get(roomId).players[0].isActive).toBe(true);
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(3, 2), d(3, 2), d(3, 2)] });
+    st = rooms.get(roomId);
+    expect(st.gameOver).toBe(true);
+    expect(st.winner).toBe(0);
+    c.close();
+  });
+
+  test('Cricket: stig og sigur yfir þjón', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'resetGame', playerCount: 1 });
+    await c.action({ type: 'updateGameMode', gameMode: 'cricket' });
+    const d = (value, multiplier = 1) => ({ value, multiplier });
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(20, 3), d(19, 3), d(18, 3)] });
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(17, 3), d(16, 3), d(15, 3)] });
+    expect(rooms.get(roomId).gameOver).toBe(false);
+    await c.action({ type: 'round', playerIndex: 0, darts: [d(50), d(25)] });
+    expect(rooms.get(roomId).gameOver).toBe(true);
+    c.close();
+  });
+
   test('ekki hægt að skipta um leik í miðjum leik', async () => {
     const roomId = newRoom();
     const c = await connectClient(roomId);

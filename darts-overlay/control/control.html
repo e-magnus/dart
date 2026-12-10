@@ -9,7 +9,7 @@
     <link rel="icon" type="image/png" href="/control/icons/icon-192.png" sizes="192x192">
     <link rel="apple-touch-icon" href="/control/icons/icon-192.png">
     <meta name="theme-color" content="#111827">
-    <link rel="stylesheet" href="/control/control.css?v=20261210m">
+    <link rel="stylesheet" href="/control/control.css?v=20261210o">
     <script>
         // Load manifest dynamically to handle CORS issues on GitHub Codespaces
         if (document.location.hostname !== 'github.dev' && !document.location.host.includes('github.dev')) {
@@ -158,8 +158,29 @@
                             <input type="radio" name="game-type" value="shanghai">
                             Shanghai
                         </label>
+                        <label class="radio-label" title="Lokaðu 15-20 og Bull og skoraðu stig">
+                            <input type="radio" name="game-type" value="cricket">
+                            Cricket
+                        </label>
+                        <label class="radio-label" title="Hver fær sína tölu; taktu líf af hinum">
+                            <input type="radio" name="game-type" value="killer">
+                            Killer
+                        </label>
                     </div>
                     <div class="settings-hint" id="game-type-hint"></div>
+                </div>
+                <div class="settings-group mode-only mode-killer" id="killer-lives-group" hidden>
+                    <label>Líf:</label>
+                    <div class="radio-group">
+                        <label class="radio-label">
+                            <input type="radio" name="killer-lives" value="3" checked>
+                            3
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="killer-lives" value="5">
+                            5
+                        </label>
+                    </div>
                 </div>
                 <div class="settings-group mode-only mode-shanghai" id="shanghai-rounds-group" hidden>
                     <label>Umferðir:</label>
@@ -310,23 +331,23 @@
 
     <!-- Modular Control Panel Scripts -->
     <!-- Checkout Advice -->
-    <script src="/shared/checkout.js?v=20261210m"></script>
-    <script src="/shared/games.js?v=20261210m"></script>
-    <script src="/control/checkoutAdvice.js?v=20261210m"></script>
+    <script src="/shared/checkout.js?v=20261210o"></script>
+    <script src="/shared/games.js?v=20261210o"></script>
+    <script src="/control/checkoutAdvice.js?v=20261210o"></script>
     
     <!-- Game State Management -->
-    <script src="/control/gameState.js?v=20261210m"></script>
+    <script src="/control/gameState.js?v=20261210o"></script>
     
     <!-- Connection: queue, acks, heartbeat, reconnect -->
-    <script src="/control/connection.js?v=20261210m"></script>
+    <script src="/control/connection.js?v=20261210o"></script>
 
     <!-- Event Handlers -->
-    <script src="/control/handlers.js?v=20261210m"></script>
+    <script src="/control/handlers.js?v=20261210o"></script>
     
     <!-- UI Updates -->
-    <script src="/control/ui.js?v=20261210m"></script>
+    <script src="/control/ui.js?v=20261210o"></script>
     
     <!-- Initialization and Main Logic -->
-    <script src="/control/index.js?v=20261210m"></script>
+    <script src="/control/index.js?v=20261210o"></script>
 </body>
 </html>

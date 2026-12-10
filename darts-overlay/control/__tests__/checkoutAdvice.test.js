@@ -161,3 +161,57 @@ describe('Gummi Lilla – aðrir leikir', () => {
   });
 });
 
+describe('Gummi Lilla – Cricket og Killer', () => {
+  const players = [{ name: 'Gummi' }, { name: 'Sigga' }, { name: 'Jón' }];
+  const d = (value, multiplier = 1) => ({ value, multiplier });
+
+  test('Cricket: byrja á T20', () => {
+    const ms = G.getGame('cricket').init(2);
+    expect(getModeAdvice({ gameMode: 'cricket', modeState: ms, players }, 0, []).route).toEqual(['T20']);
+  });
+
+  test('Cricket: vörn þegar andstæðingur skorar á opna tölu', () => {
+    const c = G.getGame('cricket');
+    let ms = c.init(2);
+    ms = c.applyRound(ms, 0, [d(20, 3)]).modeState;
+    ms = c.applyRound(ms, 1, [d(19, 3), d(19, 3)]).modeState;
+    const a = getModeAdvice({ gameMode: 'cricket', modeState: ms, players }, 0, []);
+    expect(a.route).toEqual(['T19']);
+    expect(a.why[0]).toContain('Sigga hefur lokað 19');
+  });
+
+  test('Cricket: á eftir í stigum með stigatölu -> skora', () => {
+    const c = G.getGame('cricket');
+    const ms = c.init(2);
+    ms.marks[0] = [3, 0, 0, 0, 0, 0, 0];
+    ms.marks[1] = [0, 3, 3, 3, 3, 3, 3];
+    ms.points = [0, 0];
+    // Sigga hefur lokað 19-B en á engin stig; Gummi er ekki á eftir -> vörn á 19 (ekki ógn: stig jöfn -> ógn)
+    let a = getModeAdvice({ gameMode: 'cricket', modeState: ms, players }, 0, []);
+    expect(a.route).toEqual(['T19']);
+    ms.points = [0, 10];
+    ms.marks[1] = [0, 0, 0, 0, 0, 0, 0];
+    a = getModeAdvice({ gameMode: 'cricket', modeState: ms, players }, 0, []);
+    expect(a.route).toEqual(['T20']);
+    expect(a.why[0]).toContain('stigum á eftir');
+  });
+
+  test('Killer: fyrst eigin tvöfaldur, svo hættulegasti andstæðingur', () => {
+    const k = G.getGame('killer');
+    const ms = k.init(3, { numbers: [7, 12, 3] });
+    let a = getModeAdvice({ gameMode: 'killer', modeState: ms, players }, 0, []);
+    expect(a.route).toEqual(['D7']);
+    ms.killer = [true, true, false];
+    ms.lives = [3, 3, 1];
+    a = getModeAdvice({ gameMode: 'killer', modeState: ms, players }, 0, []);
+    expect(a.route).toEqual(['D12']); // Sigga er killer: hættulegri en Jón með 1 líf
+    expect(a.why.join(' ')).toContain('Varastu D7');
+  });
+
+  test('Killer: pílur í umferð teknar með (orðinn killer eftir D7)', () => {
+    const ms = G.getGame('killer').init(2, { numbers: [7, 12] });
+    const a = getModeAdvice({ gameMode: 'killer', modeState: ms, players }, 0, [d(7, 2)]);
+    expect(a.route).toEqual(['D12']);
+  });
+});
+

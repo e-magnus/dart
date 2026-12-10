@@ -1837,3 +1837,15 @@ html, body {
 .settings-group[hidden] {
     display: none;
 }
+
+/* Cricket: merkjalína á spjaldi leikmanns */
+.player-avg.cricket-marks {
+    font-family: 'Courier New', monospace;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+/* Tilkynningar mega ekki gleypa smelli á takka undir sér */
+.toast {
+    pointer-events: none;
+}

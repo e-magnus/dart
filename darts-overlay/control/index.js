@@ -150,20 +150,23 @@ function attachEventListeners() {
       const playerCount = getSelectedPlayerCount();
       const playerNames = getPlayerNamesInOrder(playerCount);
       const gameType = document.querySelector('input[name="game-type"]:checked').value;
-      const roundsInput =
-        gameType === 'shanghai' ? 'shanghai-rounds' : 'highscore-rounds';
-      const highscoreRounds = parseInt(
-        document.querySelector(`input[name="${roundsInput}"]:checked`)?.value || '7',
-        10
-      );
+      // Valkostir leiksins (umferðir í High Score/Shanghai, líf í Killer)
+      const optionValue = (name, fallback) =>
+        parseInt(document.querySelector(`input[name="${name}"]:checked`)?.value || fallback, 10);
+      const gameOptions = {};
+      if (gameType === 'highscore') {
+        gameOptions.rounds = optionValue('highscore-rounds', '7');
+      } else if (gameType === 'shanghai') {
+        gameOptions.rounds = optionValue('shanghai-rounds', '7');
+      } else if (gameType === 'killer') {
+        gameOptions.lives = optionValue('killer-lives', '3');
+      }
       const firstTo = parseInt(document.getElementById('first-to-input').value);
       const gummiLilliEnabled = document.getElementById('gummi-lilli-checkbox')?.checked || false;
       const outMode = document.querySelector('input[name="out-mode"]:checked')?.value || 'double';
 
       if (
-        handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled, outMode, {
-          rounds: highscoreRounds,
-        })
+        handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled, outMode, gameOptions)
       ) {
         closeSettings();
         updateUI();

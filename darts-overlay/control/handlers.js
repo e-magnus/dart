@@ -415,6 +415,12 @@ function handleStartNewGame(
   const gameMode =
     typeof PilaGames !== 'undefined' && PilaGames.getGame(gameType) ? gameType : 'x01';
 
+  const modeRules = gameMode === 'x01' ? null : PilaGames.getGame(gameMode);
+  if (modeRules && modeRules.minPlayers && namesArray.length < modeRules.minPlayers) {
+    showToast(`${modeRules.name} þarf að minnsta kosti ${modeRules.minPlayers} leikmenn!`);
+    return false;
+  }
+
   if (gameMode === 'x01' && (firstTo < 1 || firstTo > 20)) {
     showToast('Leggir til að vinna verða að vera á milli 1 og 20!');
     return false;

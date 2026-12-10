@@ -145,3 +145,99 @@ describe('Shanghai', () => {
   });
 });
 
+describe('Cricket', () => {
+  const c = G.getGame('cricket');
+
+  test('merki: þrefaldur lokar, 25 = 1 merki, 50 = 2, aðrar tölur ekkert', () => {
+    let ms = c.init(2);
+    ms = c.applyRound(ms, 0, [S(20, 3), S(25), S(50)]).modeState;
+    expect(ms.marks[0]).toEqual([3, 0, 0, 0, 0, 0, 3]);
+    ms = c.applyRound(ms, 1, [S(14, 3), S(1), S(10, 2)]).modeState;
+    expect(ms.marks[1]).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  test('stig bara á meðan andstæðingur hefur ekki lokað', () => {
+    let ms = c.init(2);
+    ms = c.applyRound(ms, 0, [S(20, 3), S(20, 3)]).modeState;
+    expect(ms.points[0]).toBe(60);
+    ms = c.applyRound(ms, 1, [S(20, 3)]).modeState; // Sigga lokar 20
+    ms = c.applyRound(ms, 0, [S(20, 3)]).modeState; // dauð tala: engin stig
+    expect(ms.points[0]).toBe(60);
+    expect(c.cells(ms, 0)[0].dead).toBe(true);
+  });
+
+  test('sigur: allt lokað og jafn mörg stig eða fleiri', () => {
+    let ms = c.init(2);
+    for (const t of [20, 19, 18, 17, 16, 15]) {
+      ms.marks[0][[20, 19, 18, 17, 16, 15].indexOf(t)] = 3;
+    }
+    ms.points = [0, 40];
+    // Lokar Bull en er á eftir í stigum: enginn sigur
+    let r = c.applyRound(ms, 0, [S(50), S(25)]);
+    expect(r.gameOver).toBe(false);
+    // Skorar á 20 (Sigga hefur ekki lokað) og nær 40: vinnur
+    r = c.applyRound(r.modeState, 0, [S(20, 2)]);
+    expect(r.gameOver).toBe(true);
+    expect(r.winners).toEqual([0]);
+  });
+
+  test('einn leikmaður vinnur með því að loka öllu', () => {
+    let ms = c.init(1);
+    const r = c.applyRound(ms, 0, [S(20, 3)]);
+    expect(r.gameOver).toBe(false);
+    ms.marks[0] = [3, 3, 3, 3, 3, 3, 1];
+    expect(c.applyRound(ms, 0, [S(50)]).gameOver).toBe(true);
+  });
+});
+
+describe('Killer', () => {
+  const k = G.getGame('killer');
+
+  test('ólíkar tölur af handahófi og líf', () => {
+    for (let i = 0; i < 50; i++) {
+      const ms = k.init(4);
+      expect(new Set(ms.numbers).size).toBe(4);
+      expect(ms.numbers.every(n => n >= 1 && n <= 20)).toBe(true);
+    }
+    expect(k.init(2).lives).toEqual([3, 3]);
+    expect(k.init(2, { lives: 5 }).lives).toEqual([5, 5]);
+  });
+
+  test('verða killer með eigin tvöföldum; aðeins tvöfaldir telja', () => {
+    let ms = k.init(2, { numbers: [7, 12] });
+    ms = k.applyRound(ms, 0, [S(12, 2), S(7, 3), S(7)]).modeState;
+    expect(ms.killer[0]).toBe(false);
+    expect(ms.lives[1]).toBe(3); // Ekki killer: D12 gerir ekkert
+    ms = k.applyRound(ms, 0, [S(7, 2), S(12, 2)]).modeState;
+    expect(ms.killer[0]).toBe(true);
+    expect(ms.lives[1]).toBe(2);
+  });
+
+  test('killer sem hittir eigin tvöfaldan missir líf', () => {
+    let ms = k.init(2, { numbers: [7, 12] });
+    ms.killer[0] = true;
+    ms = k.applyRound(ms, 0, [S(7, 2)]).modeState;
+    expect(ms.lives[0]).toBe(2);
+  });
+
+  test('sá sem stendur einn eftir vinnur; umferð klárast snemma', () => {
+    const ms = k.init(3, { numbers: [7, 12, 3] });
+    ms.killer[0] = true;
+    ms.lives = [3, 1, 1];
+    expect(k.finishesEarly(ms, 0, [S(12, 2)])).toBe(false);
+    const r = k.applyRound(ms, 0, [S(12, 2), S(3, 2)]);
+    expect(r.gameOver).toBe(true);
+    expect(r.winners).toEqual([0]);
+    expect(k.canThrow(r.modeState, 1)).toBe(false);
+  });
+
+  test('sjálfsmorð: annar vinnur ef þú ferð úr leik', () => {
+    const ms = k.init(2, { numbers: [7, 12] });
+    ms.killer[0] = true;
+    ms.lives = [1, 3];
+    const r = k.applyRound(ms, 0, [S(7, 2), S(12, 2)]);
+    expect(r.gameOver).toBe(true);
+    expect(r.winners).toEqual([1]);
+  });
+});
+

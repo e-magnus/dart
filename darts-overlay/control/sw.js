@@ -1,4 +1,4 @@
-const ASSET_VERSION = '20261210m'; // sama og ?v= í control.html
+const ASSET_VERSION = '20261210o'; // sama og ?v= í control.html
 const CACHE_NAME = `pila-control-${ASSET_VERSION}`;
 const ASSETS = [
   '/control/control.html',

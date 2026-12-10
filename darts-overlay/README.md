@@ -151,6 +151,11 @@ Sýnir núverandi virkan leikmann, stig, legs unnið, og leikjarstöðu.
 
 - **Shanghai**: 7 umferðir (1–7) eða 20 (1–20). Í umferð N gildir bara reitur N: einfaldur = N, tvöfaldur = 2N, þrefaldur = 3N. Einfaldur, tvöfaldur og þrefaldur á skotmarkið í sömu umferð („Shanghai“) vinnur strax; annars flest stig.
 
+- **Cricket**: tölurnar 15–20 og Bull. Einfaldur = 1 merki, tvöfaldur = 2, þrefaldur = 3; 25 = 1 merki á Bull, 50 = 2. Þrjú merki loka tölu, og merki umfram það gefa stig á meðan einhver andstæðingur hefur ekki lokað henni. Sá vinnur sem lokar öllu með jafn mörg stig eða fleiri en allir hinir. Yfirlagið sýnir merkjatöflu (/, X, Ⓧ).
+- **Killer** (2+ leikmenn): hver fær sína tölu af handahófi og 3 eða 5 líf. Hittu tvöfaldan á eigin tölu til að verða killer, svo tvöfalda hinna til að taka af þeim líf. Killer sem hittir eigin tvöfaldan missir líf. Sá sem stendur einn eftir vinnur.
+
+Gummi Lilla gefur ráð í öllum leikjunum: hvert á að kasta næstu pílu og af hverju (t.d. vörn í Cricket þegar andstæðingur skorar á opna tölu, hættulegasta skotmarkið í Killer).
+
 „Nýr leikur“ heldur sama herbergi, svo OBS-yfirlagið fylgir nýjum leik án nýrrar slóðar.
 
 Reglurnar eru í `shared/games.js` og þjónninn, stjórnborðið og yfirlagið nota þær allir. Yfirlagið skiptir um fyrirsögn og dálka eftir leik.

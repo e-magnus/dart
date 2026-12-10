@@ -435,3 +435,50 @@ body.game-animation-active .leg-toast {
     align-self: flex-start;
     margin-top: 10px;
 }
+
+/* === CRICKET: merkjatafla === */
+/* Passar í 700 px glugga: nafn ~250 px, 7 merkjareitir x 28 px, LOKAÐ, STIG */
+.scoreboard.mode-marks .header-row,
+.scoreboard.mode-marks .player-row {
+    grid-template-columns: 1fr 210px 60px 90px;
+}
+
+.scoreboard.mode-marks .col-avg {
+    gap: 2px;
+    justify-content: center;
+    padding: 0;
+}
+
+.scoreboard.mode-marks .player-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mark-cell {
+    flex: 0 0 28px;
+    width: 28px;
+    text-align: center;
+    font-size: 20px;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.header-row .mark-cell {
+    color: var(--white);
+    font-size: 13px;
+}
+
+.mark-cell.closed {
+    color: var(--accent-gold);
+}
+
+.mark-cell.dead {
+    opacity: 0.35;
+}
+
+/* Merkjareitir: flex-röð (líka inni í <span> í leikmannaröðum) */
+.mark-row {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+}

@@ -305,8 +305,21 @@ function updateGameState(newState) {
     setTextIfChanged(getEl(`p${index + 1}-name`), player.name);
     updateScoreDisplay(index);
 
+    const avgEl = getEl(`p${index + 1}-avg`);
+    if (avgEl && avgEl.dataset.key && !(modeGame && modeGame.cellLabels)) {
+      // Úr Cricket í annan leik: hreinsa merkjareitina
+      delete avgEl.dataset.key;
+      avgEl.classList.remove('mark-row');
+      avgEl.textContent = '';
+    }
+
     if (modeGame) {
       const view = modeGame.display(gameState.modeState, index);
+      if (view.cells) {
+        renderMarkCells(getEl(`p${index + 1}-avg`), view.cells);
+        setTextIfChanged(getEl(`p${index + 1}-legs`), view.progress);
+        return;
+      }
       setTextIfChanged(getEl(`p${index + 1}-avg`), formatModeAvg(modeGame.id, view.avg));
       setTextIfChanged(getEl(`p${index + 1}-legs`), view.progress);
       return;
@@ -334,10 +347,44 @@ function updateGameState(newState) {
 /**
  * Update score display with flash animation if score changed
  */
+// Cricket: ein reitur á hverja tölu (15-20, Bull) með merkjum
+function renderMarkCells(el, cells) {
+  if (!el) return;
+  const key = cells.map(c => `${c.text}${c.closed ? 1 : 0}${c.dead ? 1 : 0}`).join('');
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.textContent = '';
+  el.classList.add('mark-row');
+  cells.forEach(c => {
+    const span = document.createElement('span');
+    span.className = `mark-cell${c.closed ? ' closed' : ''}${c.dead ? ' dead' : ''}`;
+    span.textContent = c.text;
+    el.appendChild(span);
+  });
+}
+
 // Dálkaheiti eftir leik (X01: AVG / LEGGIR / SKOR)
 function updateColumnLabels(modeGame) {
   const labels = modeGame ? modeGame.columns : { avg: 'AVG', progress: 'LEGGIR', main: 'SKOR (P)' };
-  setTextIfChanged(getEl('col-avg-label'), labels.avg);
+  const scoreboard = document.querySelector('.scoreboard');
+  const isMarkGame = !!(modeGame && modeGame.cellLabels);
+  if (scoreboard) {
+    scoreboard.classList.toggle('mode-marks', isMarkGame);
+  }
+  const avgLabel = getEl('col-avg-label');
+  if (isMarkGame) {
+    // Haus: ein reitur á hverja tölu
+    renderMarkCells(
+      avgLabel,
+      modeGame.cellLabels.map(text => ({ text, closed: false, dead: false }))
+    );
+  } else if (avgLabel && avgLabel.dataset.key) {
+    delete avgLabel.dataset.key;
+    avgLabel.classList.remove('mark-row');
+    avgLabel.textContent = labels.avg;
+  } else {
+    setTextIfChanged(avgLabel, labels.avg);
+  }
   setTextIfChanged(getEl('col-legs-label'), labels.progress);
   setTextIfChanged(getEl('col-score-label'), labels.main);
 }

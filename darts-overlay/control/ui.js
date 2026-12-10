@@ -260,19 +260,34 @@ function updatePlayerScores() {
   // Aðrir leikir en X01: aðaltala og undirtexti koma frá reglum leiksins
   const modeGame = typeof getModeGame === 'function' ? getModeGame() : null;
 
+  // Í Cricket/Killer geta pílur virkri umferð breytt stöðu annarra: forskoða umferðina
+  let previewState = modeGame ? gameState.modeState : null;
+  if (modeGame && modeGame.previewPending && currentDarts.length > 0) {
+    previewState = modeGame.applyRound(
+      gameState.modeState,
+      getActivePlayerIndex(),
+      currentDarts
+    ).modeState;
+  }
+
   gameState.players.forEach((player, index) => {
     const scoreEl = document.getElementById(`p${index + 1}-score`);
     const nameEl = document.getElementById(`p${index + 1}-name`);
     if (scoreEl && modeGame) {
-      const pending = player.isActive ? currentDarts : [];
-      const view = modeGame.display(gameState.modeState, index, pending);
+      const pending = player.isActive && !modeGame.previewPending ? currentDarts : [];
+      const view = modeGame.display(previewState, index, pending);
       scoreEl.textContent = view.main;
       const avgEl = document.getElementById(`p${index + 1}-avg`);
       if (avgEl) {
         avgEl.textContent = view.sub;
+        avgEl.classList.toggle('cricket-marks', modeGame.id === 'cricket');
       }
     } else if (scoreEl) {
       scoreEl.textContent = player.score;
+      const avgEl = document.getElementById(`p${index + 1}-avg`);
+      if (avgEl) {
+        avgEl.classList.remove('cricket-marks');
+      }
     }
     if (nameEl) {
       nameEl.textContent = player.name;
@@ -778,6 +793,10 @@ const GAME_TYPE_HINTS = {
   atc: 'Hittu 1, 2, 3 … 20 og svo Bull, í röð. Allir hlutar reitsins teljast. Sá sem klárar fyrstur vinnur.',
   shanghai:
     'Í umferð 1 gildir bara 1, í umferð 2 bara 2 o.s.frv. Einfaldur, tvöfaldur og þrefaldur í sömu umferð („Shanghai“) vinnur strax.',
+  cricket:
+    'Lokaðu 15–20 og Bull með þremur merkjum hverja (þrefaldur = 3). Merki umfram það gefa stig á meðan andstæðingur hefur ekki lokað. Lokaðu öllu með jafn mörg stig eða fleiri til að vinna.',
+  killer:
+    'Hver fær sína tölu og líf. Hittu tvöfaldan á eigin tölu til að verða killer, svo tvöfalda hinna til að taka af þeim líf. Sá sem stendur einn eftir vinnur. Þarf 2+ leikmenn.',
 };
 
 // Sýna bara stillingar sem eiga við valinn leik
@@ -840,6 +859,10 @@ function syncInputsWithGameState() {
   const roundsGroup = mode === 'shanghai' ? 'shanghai-rounds' : 'highscore-rounds';
   document.querySelectorAll(`input[name="${roundsGroup}"]`).forEach(radio => {
     radio.checked = radio.value === rounds;
+  });
+  const lives = String((gameState.gameOptions && gameState.gameOptions.lives) || 3);
+  document.querySelectorAll('input[name="killer-lives"]').forEach(radio => {
+    radio.checked = radio.value === lives;
   });
   updateGameTypeSettings();
   updateOutModeHint();

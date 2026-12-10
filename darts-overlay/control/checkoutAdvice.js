@@ -399,6 +399,135 @@ function shanghaiAdvice(gameState, me, pending) {
   return { kind: 'mode', route, why };
 }
 
+function cricketLabel(t) {
+  return t === 25 ? 'Bull' : `T${t}`;
+}
+
+function cricketName(t) {
+  return t === 25 ? 'Bull' : String(t);
+}
+
+function cricketAdvice(gameState, me, pending) {
+  const game = PilaGamesEngine.getGame('cricket');
+  const ms = pending.length
+    ? game.applyRound(gameState.modeState, me, pending).modeState
+    : gameState.modeState;
+  const T = game.TARGETS;
+  const myMarks = ms.marks[me];
+  const myPoints = ms.points[me];
+  // Andstæðingar út frá stöðu leiksins (ekki leikmannalista, ef þetta fer úr takti)
+  const opponents = ms.marks.map((m, i) => i).filter(i => i !== me);
+  const bestOpp = opponents.reduce((best, i) => (best === -1 || ms.points[i] > ms.points[best] ? i : best), -1);
+  const oppPoints = bestOpp === -1 ? 0 : ms.points[bestOpp];
+  const why = [];
+  let target = null;
+
+  // 1) Vörn: andstæðingur hefur lokað tölu sem þú hefur ekki lokað og er ekki á eftir þér
+  const threats = T.map((t, i) => i).filter(
+    i => myMarks[i] < 3 && opponents.some(o => ms.marks[o][i] >= 3 && ms.points[o] >= myPoints)
+  );
+  // 2) Sókn: tölur sem þú hefur lokað en einhver andstæðingur ekki (gefa stig)
+  const scoring = T.map((t, i) => i).filter(
+    i => myMarks[i] >= 3 && opponents.some(o => ms.marks[o][i] < 3)
+  );
+  const open = T.map((t, i) => i).filter(i => myMarks[i] < 3);
+
+  if (opponents.length > 0 && threats.length > 0) {
+    target = threats[0];
+    const o = opponents.find(x => ms.marks[x][target] >= 3);
+    const oName = (gameState.players[o] && gameState.players[o].name) || `Leikmaður ${o + 1}`;
+    why.push(
+      `${oName} hefur lokað ${cricketName(T[target])} og getur skorað á hana. Lokaðu henni til að stöðva stigin.`
+    );
+  } else if (opponents.length > 0 && myPoints < oppPoints && scoring.length > 0) {
+    target = scoring[0];
+    why.push(
+      `Þú ert ${oppPoints - myPoints} stigum á eftir. Þú hefur lokað ${cricketName(T[target])} en ekki allir hinir, svo hver píla þar gefur stig.`
+    );
+  } else if (open.length > 0) {
+    target = open[0];
+    why.push(
+      `Lokaðu hæstu tölunum fyrst: ${cricketName(T[target])} er hæsta talan sem þú átt eftir og gefur flest stig seinna.`
+    );
+  } else if (scoring.length > 0) {
+    target = scoring[0];
+    why.push(
+      `Þú hefur lokað öllu en þarft jafn mörg stig eða fleiri en allir hinir til að vinna. Skoraðu á ${cricketName(T[target])}.`
+    );
+  } else {
+    return null;
+  }
+
+  const t = T[target];
+  const need = Math.max(0, 3 - myMarks[target]);
+  if (t === 25) {
+    why.push('Miðaðu á miðjuna: ytri miðjan (25) gefur 1 merki, innri (50) gefur 2.');
+  } else if (need > 0) {
+    why.push(
+      `Þú þarft ${need} merki á ${t}. T${t} gefur 3 merki í einu, og ef þú missir þrefalda hringinn lendirðu oftast í einföldum ${t} sem gefur 1.`
+    );
+  } else {
+    why.push(`T${t} gefur ${3 * t} stig, einfaldur ${t} gefur ${t}.`);
+  }
+  return { kind: 'mode', route: [cricketLabel(t)], why };
+}
+
+function killerAdvice(gameState, me, pending) {
+  const game = PilaGamesEngine.getGame('killer');
+  const ms = pending.length
+    ? game.applyRound(gameState.modeState, me, pending).modeState
+    : gameState.modeState;
+  if (ms.lives[me] <= 0) {
+    return null;
+  }
+  const own = ms.numbers[me];
+  const opponents = ms.numbers
+    .map((n, i) => ({
+      i,
+      name: (gameState.players[i] && gameState.players[i].name) || `Leikmaður ${i + 1}`,
+      n,
+      lives: ms.lives[i],
+      killer: ms.killer[i],
+    }))
+    .filter(o => o.i !== me && o.lives > 0);
+  const why = [];
+
+  if (!ms.killer[me]) {
+    why.push(
+      `Hittu D${own}, tvöfaldan á þinni tölu, til að verða killer. Tvöfaldi hringurinn er ysti mjói hringurinn, ${boardPosition(own)}.`
+    );
+    const threats = opponents.filter(o => o.killer);
+    if (threats.length > 0) {
+      why.push(
+        `${threats.map(o => o.name).join(' og ')} ${threats.length === 1 ? 'er' : 'eru'} þegar killer og ${
+          threats.length === 1 ? 'getur' : 'geta'
+        } tekið líf af þér.`
+      );
+    } else {
+      why.push('Enginn andstæðinga þinna er orðinn killer ennþá, svo enginn getur tekið líf af þér strax.');
+    }
+    return { kind: 'mode', route: [`D${own}`], why };
+  }
+
+  if (opponents.length === 0) {
+    return null;
+  }
+  // Hættulegast fyrst: aðrir killerar, svo fæst líf
+  const victim = [...opponents].sort(
+    (a, b) => Number(b.killer) - Number(a.killer) || a.lives - b.lives
+  )[0];
+  why.push(
+    `Skotmark: ${victim.name} (D${victim.n}, ${boardPosition(victim.n)}), sem á ${victim.lives} líf eftir.`
+  );
+  if (victim.killer) {
+    why.push(`${victim.name} er líka killer og getur tekið líf af þér. Aðrir killerar eru hættulegastir, svo byrjaðu á þeim.`);
+  } else if (victim.lives === 1) {
+    why.push('Eitt líf eftir: ein píla í viðbót og sá leikmaður er úr leik.');
+  }
+  why.push(`Varastu D${own}: killer sem hittir eigin tvöfaldan missir sjálfur líf.`);
+  return { kind: 'mode', route: [`D${victim.n}`], why };
+}
+
 /**
  * Ráð í öðrum leikjum en X01.
  * @param {object} gameState - staða frá þjóni (gameMode, modeState, players)
@@ -419,6 +548,10 @@ function getModeAdvice(gameState, playerIndex, pendingDarts = []) {
       return atcAdvice(gameState, playerIndex, pendingDarts);
     case 'shanghai':
       return shanghaiAdvice(gameState, playerIndex, pendingDarts);
+    case 'cricket':
+      return cricketAdvice(gameState, playerIndex, pendingDarts);
+    case 'killer':
+      return killerAdvice(gameState, playerIndex, pendingDarts);
     default:
       return null;
   }
