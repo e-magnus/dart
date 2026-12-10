@@ -145,6 +145,12 @@ Sýnir núverandi virkan leikmann, stig, legs unnið, og leikjarstöðu.
 
 ## Leikjareglur
 
+**Aðrir leikir** (valið undir „Leikur“ í „Nýr leikur“):
+- **High Score**: flest stig eftir 7 eða 10 umferðir. Jafntefli mögulegt.
+- **Around the Clock**: hitta 1, 2, 3 … 20 og svo Bull, í röð. Allir hlutar reitsins teljast (einfaldur, tvöfaldur, þrefaldur) en hoppa ekki yfir tölur; 25 og 50 teljast bæði Bull. Sá sem klárar fyrstur vinnur, og umferðin klárast sjálfkrafa þegar Bull er hitt.
+
+Reglurnar eru í `shared/games.js` og þjónninn, stjórnborðið og yfirlagið nota þær allir. Yfirlagið skiptir um fyrirsögn og dálka eftir leik.
+
 **Útgangur** (valið í „Nýr leikur“):
 - **Tvöfaldur** (sjálfgefið): enda á tvöföldum reit eða Bull (50). Staðan 1 er sprenging.
 - **Einfaldur**: má enda á hvaða reit sem er, líka 25 og einföldum. Staðan 1 er útgangur.

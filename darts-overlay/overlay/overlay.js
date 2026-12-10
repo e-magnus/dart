@@ -61,6 +61,19 @@ function setTextIfChanged(el, value) {
   }
 }
 
+// Reglur annarra leikja en X01 (shared/games.js), eða null í X01
+function getModeGame() {
+  const mode = (gameState && gameState.gameMode) || 'x01';
+  if (mode === 'x01' || typeof PilaGames === 'undefined' || !gameState.modeState) {
+    return null;
+  }
+  return PilaGames.getGame(mode);
+}
+
+function formatModeAvg(mode, value) {
+  return mode === 'atc' ? `${value}%` : Number(value || 0).toFixed(1);
+}
+
 function clearPlayerElementCache(playerCount) {
   for (let i = 1; i <= playerCount; i++) {
     delete elementCache[`player${i}-section`];
@@ -282,9 +295,19 @@ function updateGameState(newState) {
   renderPlayerRows();
 
   // Update player names, scores, averages, and legs
+  const modeGame = getModeGame();
+  updateColumnLabels(modeGame);
+
   gameState.players.forEach((player, index) => {
     setTextIfChanged(getEl(`p${index + 1}-name`), player.name);
     updateScoreDisplay(index);
+
+    if (modeGame) {
+      const view = modeGame.display(gameState.modeState, index);
+      setTextIfChanged(getEl(`p${index + 1}-avg`), formatModeAvg(modeGame.id, view.avg));
+      setTextIfChanged(getEl(`p${index + 1}-legs`), view.progress);
+      return;
+    }
     setTextIfChanged(getEl(`p${index + 1}-avg`), (player.average || 0).toFixed(1));
 
     const legsEl = getEl(`p${index + 1}-legs`);
@@ -308,10 +331,21 @@ function updateGameState(newState) {
 /**
  * Update score display with flash animation if score changed
  */
+// Dálkaheiti eftir leik (X01: AVG / LEGGIR / SKOR)
+function updateColumnLabels(modeGame) {
+  const labels = modeGame ? modeGame.columns : { avg: 'AVG', progress: 'LEGGIR', main: 'SKOR (P)' };
+  setTextIfChanged(getEl('col-avg-label'), labels.avg);
+  setTextIfChanged(getEl('col-legs-label'), labels.progress);
+  setTextIfChanged(getEl('col-score-label'), labels.main);
+}
+
 function updateScoreDisplay(playerIndex) {
   const scoreElement = getEl(`p${playerIndex + 1}-score`);
   const dartsElement = getEl(`p${playerIndex + 1}-darts`);
-  const newScore = gameState.players[playerIndex].score;
+  const modeGame = getModeGame();
+  const newScore = modeGame
+    ? modeGame.display(gameState.modeState, playerIndex).main
+    : gameState.players[playerIndex].score;
   const oldScore = lastScores[playerIndex];
   const newDarts = gameState.players[playerIndex].dartsThrown || 0;
   const oldDarts = lastDartsThrown[playerIndex];
@@ -320,7 +354,9 @@ function updateScoreDisplay(playerIndex) {
   if (dartsElement) setTextIfChanged(dartsElement, `(${newDarts})`);
 
   // Detect bust: score didn't change but darts were thrown (darts increased)
-  const isBust = oldScore === newScore && oldScore !== 501 && newDarts > oldDarts && newDarts > 0;
+  // (aðeins í X01: í öðrum leikjum er óbreytt staða ekki sprenging)
+  const isBust =
+    !modeGame && oldScore === newScore && oldScore !== 501 && newDarts > oldDarts && newDarts > 0;
   if (isBust) {
     console.log(
       `Bust detected for player ${playerIndex + 1}: score=${newScore}, darts ${oldDarts}->${newDarts}`
@@ -504,7 +540,11 @@ function updateCheckoutDisplay() {
 
   const active = gameState.players.find(p => p.isActive);
   const route =
-    active && !gameState.gameOver && !gameState.bullUpPhase && typeof PilaCheckout !== 'undefined'
+    active &&
+    !gameState.gameOver &&
+    !gameState.bullUpPhase &&
+    !getModeGame() &&
+    typeof PilaCheckout !== 'undefined'
       ? PilaCheckout.formatCheckout(active.score, 3, gameState.outMode)
       : '';
 
@@ -539,6 +579,12 @@ function updateCheckoutDisplay() {
 function updateGameHeading() {
   const headingEl = getEl('game-heading');
   if (!headingEl) return;
+
+  const modeGame = getModeGame();
+  if (modeGame) {
+    setTextIfChanged(headingEl, modeGame.heading(gameState.modeState));
+    return;
+  }
 
   const startScore = gameState.startScore || 501;
   const firstTo = gameState.firstTo || 1;

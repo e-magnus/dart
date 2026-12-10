@@ -137,7 +137,7 @@ function hideLegWinModal() {
 /**
  * Show game win options
  */
-function showGameWinOptions(winnerName) {
+function showGameWinOptions(winnerName, customText = null) {
   const modal = document.getElementById('gameWinOptionsModal');
   const text = document.getElementById('gameWinOptionsText');
 
@@ -145,7 +145,7 @@ function showGameWinOptions(winnerName) {
     return;
   }
 
-  text.textContent = `${winnerName} vann leikinn!`;
+  text.textContent = customText || `${winnerName} vann leikinn!`;
   modal.classList.add('show');
 }
 
@@ -257,10 +257,21 @@ function updatePlayerScores() {
 
   renderPlayerCardsIfNeeded();
 
+  // Aðrir leikir en X01: aðaltala og undirtexti koma frá reglum leiksins
+  const modeGame = typeof getModeGame === 'function' ? getModeGame() : null;
+
   gameState.players.forEach((player, index) => {
     const scoreEl = document.getElementById(`p${index + 1}-score`);
     const nameEl = document.getElementById(`p${index + 1}-name`);
-    if (scoreEl) {
+    if (scoreEl && modeGame) {
+      const pending = player.isActive ? currentDarts : [];
+      const view = modeGame.display(gameState.modeState, index, pending);
+      scoreEl.textContent = view.main;
+      const avgEl = document.getElementById(`p${index + 1}-avg`);
+      if (avgEl) {
+        avgEl.textContent = view.sub;
+      }
+    } else if (scoreEl) {
       scoreEl.textContent = player.score;
     }
     if (nameEl) {
@@ -307,9 +318,10 @@ function renderPlayerCardsIfNeeded() {
     card.dataset.playerIndex = index;
     card.innerHTML = `
             <div class="player-score" id="p${index + 1}-score">${player.score}</div>
-            <div class="player-name" id="p${index + 1}-name" data-player-index="${index}" title="Smelltu til að breyta nafni">${player.name}</div>
+            <div class="player-name" id="p${index + 1}-name" data-player-index="${index}" title="Smelltu til að breyta nafni"></div>
             <div class="player-avg" id="p${index + 1}-avg">Avg: 0.0</div>
         `;
+    card.querySelector('.player-name').textContent = player.name;
     container.appendChild(card);
   });
 }
@@ -426,6 +438,11 @@ function updateNumberPadDisplay() {
     submitBtn.disabled = false;
     submitBtn.classList.remove('btn-submit-inactive');
     submitBtn.classList.add('btn-submit-active');
+  } else if (dartCount > 0 && dartCount < 3 && typeof isX01Mode === 'function' && !isX01Mode()) {
+    // Aðrir leikir: alltaf þrjár pílur (umferð sem klárast snemma er send sjálfkrafa)
+    submitBtn.disabled = true;
+    submitBtn.classList.remove('btn-submit-active');
+    submitBtn.classList.add('btn-submit-inactive');
   } else if (dartCount > 0 && dartCount < 3) {
     const activePlayer = getActivePlayer();
     const totalScore = getCurrentRoundScore();
@@ -492,7 +509,7 @@ function updateGummiLilliAdvice() {
     return;
   }
 
-  if (gameState.bullUpPhase) {
+  if (gameState.bullUpPhase || (typeof isX01Mode === 'function' && !isX01Mode())) {
     adviceContainer.classList.add('hidden');
     return;
   }
@@ -574,6 +591,9 @@ function updatePlayerAverages() {
   if (!gameState || !gameState.players) {
     return;
   }
+  if (typeof isX01Mode === 'function' && !isX01Mode()) {
+    return; // updatePlayerScores sér um undirtextann í öðrum leikjum
+  }
 
   gameState.players.forEach((player, index) => {
     const avgEl = document.getElementById(`p${index + 1}-avg`);
@@ -640,6 +660,9 @@ function updateP2AverageDisplay() {
  * Update dart tracker bust status
  */
 function updateDartTrackerBustStatus() {
+  if (typeof isX01Mode === 'function' && !isX01Mode()) {
+    return; // Engin sprenging í öðrum leikjum
+  }
   const activePlayer = getActivePlayer();
   const totalScore = getCurrentRoundScore();
   const newScore = activePlayer.score - totalScore;
@@ -744,6 +767,30 @@ function updateOutModeHint() {
   }
 }
 
+const GAME_TYPE_HINTS = {
+  501: 'Hefðbundinn leikur: frá 501 niður í 0.',
+  301: 'Styttri leikur: frá 301 niður í 0.',
+  highscore: 'Flest stig eftir ákveðinn fjölda umferða. Góð æfing í að skora.',
+  atc: 'Hittu 1, 2, 3 … 20 og svo Bull, í röð. Allir hlutar reitsins teljast. Sá sem klárar fyrstur vinnur.',
+};
+
+// Sýna bara stillingar sem eiga við valinn leik
+function updateGameTypeSettings() {
+  const selected = document.querySelector('input[name="game-type"]:checked');
+  const value = selected ? selected.value : '501';
+  const isX01 = value === '501' || value === '301';
+  document.querySelectorAll('#new-game-modal .x01-only').forEach(el => {
+    el.hidden = !isX01;
+  });
+  document.querySelectorAll('#new-game-modal .mode-only').forEach(el => {
+    el.hidden = !el.classList.contains(`mode-${value}`);
+  });
+  const hint = document.getElementById('game-type-hint');
+  if (hint) {
+    hint.textContent = GAME_TYPE_HINTS[value] || '';
+  }
+}
+
 function syncInputsWithGameState() {
   const playerCount = gameState.players.length;
   const firstToInput = document.getElementById('first-to-input');
@@ -776,6 +823,18 @@ function syncInputsWithGameState() {
   document.querySelectorAll('input[name="out-mode"]').forEach(radio => {
     radio.checked = radio.value === outMode;
   });
+
+  // Leikur: 501/301 eða annar leikur
+  const mode = gameState.gameMode || 'x01';
+  const gameTypeValue = mode === 'x01' ? String(gameState.startScore || 501) : mode;
+  document.querySelectorAll('input[name="game-type"]').forEach(radio => {
+    radio.checked = radio.value === gameTypeValue;
+  });
+  const rounds = String((gameState.gameOptions && gameState.gameOptions.rounds) || 7);
+  document.querySelectorAll('input[name="highscore-rounds"]').forEach(radio => {
+    radio.checked = radio.value === rounds;
+  });
+  updateGameTypeSettings();
   updateOutModeHint();
 
   // Sync Gummi Lilli checkbox

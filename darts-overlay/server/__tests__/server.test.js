@@ -255,6 +255,93 @@ describe('server.js yfir WebSocket', () => {
     c.close();
   });
 
+  test('High Score: heill leikur, afturkall og nýr leikur', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    expect(
+      (await c.action({ type: 'updateGameMode', gameMode: 'highscore', gameOptions: { rounds: 7 } }))
+        .success
+    ).toBe(true);
+    const T20 = { value: 20, multiplier: 3 };
+    const one = { value: 1, multiplier: 1 };
+    // X01-skilaboð eru ekki tekin gild í öðrum leikjum
+    expect((await c.action({ type: 'score', playerIndex: 0, value: 60 })).success).toBe(false);
+    for (let r = 0; r < 7; r++) {
+      await c.action({ type: 'round', playerIndex: 0, darts: [T20, T20, T20] });
+      if (r === 6) {
+        break;
+      }
+      await c.action({ type: 'round', playerIndex: 1, darts: [one, one, one] });
+    }
+    expect(rooms.get(roomId).gameOver).toBe(false);
+    // Afturkall síðustu umferðar
+    await c.action({ type: 'undo' });
+    expect(rooms.get(roomId).modeState.totals[0]).toBe(1080);
+    expect(rooms.get(roomId).players[0].isActive).toBe(true);
+    await c.action({ type: 'round', playerIndex: 0, darts: [T20, T20, T20] });
+    await c.action({ type: 'round', playerIndex: 1, darts: [one, one, one] });
+    const st = rooms.get(roomId);
+    expect(st.gameOver).toBe(true);
+    expect(st.winner).toBe(0);
+    expect(st.modeState.totals).toEqual([1260, 21]);
+    // Leik lokið: fleiri umferðir hafnaðar
+    expect((await c.action({ type: 'round', playerIndex: 0, darts: [one] })).success).toBe(false);
+    // Spila aftur: sami leikur, ný staða
+    await c.action({ type: 'resetGame', playerCount: 2 });
+    expect(rooms.get(roomId).gameMode).toBe('highscore');
+    expect(rooms.get(roomId).modeState.totals).toEqual([0, 0]);
+    expect(rooms.get(roomId).gameOver).toBe(false);
+    c.close();
+  });
+
+  test('High Score: jafntefli', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'updateGameMode', gameMode: 'highscore', gameOptions: { rounds: 7 } });
+    for (let r = 0; r < 7; r++) {
+      await c.action({ type: 'round', playerIndex: 0, darts: [{ value: 5, multiplier: 1 }] });
+      await c.action({ type: 'round', playerIndex: 1, darts: [{ value: 5, multiplier: 1 }] });
+    }
+    const st = rooms.get(roomId);
+    expect(st.gameOver).toBe(true);
+    expect(st.isDraw).toBe(true);
+    expect(st.winners).toEqual([0, 1]);
+    c.close();
+  });
+
+  test('Around the Clock: Bull vinnur, ógildar pílur hafnaðar', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'resetGame', playerCount: 1 });
+    await c.action({ type: 'updateGameMode', gameMode: 'atc' });
+    expect(
+      (await c.action({ type: 'round', playerIndex: 0, darts: [{ value: 21, multiplier: 1 }] }))
+        .success
+    ).toBe(false);
+    // Hoppa beint í 20 til að prófa endann
+    rooms.get(roomId).modeState.progress[0] = 19;
+    await c.action({
+      type: 'round',
+      playerIndex: 0,
+      darts: [{ value: 20, multiplier: 2 }, { value: 25, multiplier: 1 }],
+    });
+    const st = rooms.get(roomId);
+    expect(st.gameOver).toBe(true);
+    expect(st.winner).toBe(0);
+    expect(st.players[0].legs).toBe(1);
+    c.close();
+  });
+
+  test('ekki hægt að skipta um leik í miðjum leik', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'score', playerIndex: 0, value: 60, darts: 3 });
+    expect((await c.action({ type: 'updateGameMode', gameMode: 'atc' })).success).toBe(false);
+    expect((await c.action({ type: 'updateGameMode', gameMode: 'pool' })).success).toBe(false);
+    expect(rooms.get(roomId).gameMode).toBe('x01');
+    c.close();
+  });
+
   test('ping fær pong', async () => {
     const c = await connectClient(newRoom());
     c.ws.send(JSON.stringify({ type: 'ping', t: 123 }));

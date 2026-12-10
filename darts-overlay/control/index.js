@@ -150,17 +150,30 @@ function attachEventListeners() {
       const playerCount = getSelectedPlayerCount();
       const playerNames = getPlayerNamesInOrder(playerCount);
       const gameType = document.querySelector('input[name="game-type"]:checked').value;
+      const highscoreRounds = parseInt(
+        document.querySelector('input[name="highscore-rounds"]:checked')?.value || '7',
+        10
+      );
       const firstTo = parseInt(document.getElementById('first-to-input').value);
       const gummiLilliEnabled = document.getElementById('gummi-lilli-checkbox')?.checked || false;
       const outMode = document.querySelector('input[name="out-mode"]:checked')?.value || 'double';
 
-      if (handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled, outMode)) {
+      if (
+        handleStartNewGame(playerNames, gameType, firstTo, gummiLilliEnabled, outMode, {
+          rounds: highscoreRounds,
+        })
+      ) {
         closeSettings();
         updateUI();
         updateGummiLilliAdvice(); // Update advice display
       }
     });
   }
+
+  // Leikjaval: sýna bara stillingar sem eiga við leikinn
+  document.querySelectorAll('input[name="game-type"]').forEach(radio => {
+    radio.addEventListener('change', updateGameTypeSettings);
+  });
 
   // Útgangsregla: uppfæra skýringu þegar valið breytist
   document.querySelectorAll('input[name="out-mode"]').forEach(radio => {
@@ -200,6 +213,11 @@ function updatePlayerNameInputs() {
     return;
   }
 
+  // Halda nöfnum sem búið er að slá inn þegar fjölda leikmanna er breytt
+  const previousNames = Array.from(container.querySelectorAll('input[type="text"]')).map(
+    input => input.value
+  );
+
   // Clear existing inputs
   container.innerHTML = '';
 
@@ -220,6 +238,7 @@ function updatePlayerNameInputs() {
                 <button type="button" class="order-btn order-down" aria-label="Færa niður">▼</button>
             </div>
         `;
+    item.querySelector('input').value = previousNames[i - 1] || '';
     list.appendChild(item);
   }
 
@@ -233,9 +252,10 @@ function getPlayerNamesInOrder(playerCount) {
   }
 
   const inputs = container.querySelectorAll('.player-name-input-field');
+  // Tómur reitur fær sjálfgefið nafn (eins og sýnt er í reitnum)
   const names = Array.from(inputs)
     .slice(0, playerCount)
-    .map(input => input.value.trim());
+    .map((input, i) => input.value.trim() || `Leikmaður ${i + 1}`);
 
   return names;
 }

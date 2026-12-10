@@ -74,6 +74,24 @@ function getInvalidCombinationMessage(value, multiplier) {
   return 'Ólögleg samsetning!';
 }
 
+// ===== LEIKIR =====
+
+function getGameMode() {
+  return (gameState && gameState.gameMode) || 'x01';
+}
+
+function isX01Mode() {
+  return getGameMode() === 'x01';
+}
+
+// Reglur annarra leikja (shared/games.js), eða null í X01
+function getModeGame() {
+  if (isX01Mode() || typeof PilaGames === 'undefined' || !gameState.modeState) {
+    return null;
+  }
+  return PilaGames.getGame(getGameMode());
+}
+
 // ===== ÚTGANGSREGLUR =====
 
 function getOutMode() {
@@ -149,6 +167,20 @@ function handleNumberInput(value) {
 
   // Add dart to state
   addDartToRound(value, multiplier);
+
+  // Aðrir leikir en X01: engin sprenging eða útgangur, en umferð getur klárast snemma
+  // (t.d. Bull hitt í Around the Clock)
+  const modeGame = getModeGame();
+  if (modeGame || !isX01Mode()) {
+    if (
+      modeGame &&
+      modeGame.finishesEarly(gameState.modeState, getActivePlayerIndex(), currentDarts)
+    ) {
+      submitRound();
+    }
+    setCurrentMultiplier(1);
+    return true;
+  }
 
   // Update Gummi Lilli advice after each dart
   if (typeof updateGummiLilliAdvice === 'function') {
@@ -286,6 +318,17 @@ function submitRound() {
     return true;
   }
 
+  // Aðrir leikir: senda pílurnar sjálfar, þjónninn beitir reglum leiksins
+  if (!isX01Mode()) {
+    addScoreToHistory(activePlayerIndex, totalScore);
+    sendRoundToServer(
+      activePlayerIndex,
+      currentDarts.map(d => ({ value: d.value, multiplier: d.multiplier }))
+    );
+    resetCurrentRound();
+    return true;
+  }
+
   // Check for bust
   const newScore = activePlayer.score - totalScore;
   if (isBustScore(newScore)) {
@@ -343,7 +386,8 @@ function handleStartNewGame(
   gameType,
   firstTo,
   gummiLilliEnabled = false,
-  outMode = 'double'
+  outMode = 'double',
+  gameOptions = {}
 ) {
   // Handle both old (p1Name, p2Name) and new (array) calling conventions
   let namesArray;
@@ -368,7 +412,9 @@ function handleStartNewGame(
     return false;
   }
 
-  if (firstTo < 1 || firstTo > 20) {
+  const gameMode = gameType === 'highscore' || gameType === 'atc' ? gameType : 'x01';
+
+  if (gameMode === 'x01' && (firstTo < 1 || firstTo > 20)) {
     showToast('Leggir til að vinna verða að vera á milli 1 og 20!');
     return false;
   }
@@ -383,12 +429,15 @@ function handleStartNewGame(
 
   // Send updates to server
   sendResetGameToServer(namesArray.length);
+  sendGameModeToServer(gameMode, gameMode === 'x01' ? {} : gameOptions);
   namesArray.forEach((name, index) => {
     sendPlayerNameToServer(index, name);
   });
-  sendGameTypeToServer(parseInt(gameType));
-  sendFirstToToServer(firstTo);
-  sendOutModeToServer(outMode);
+  if (gameMode === 'x01') {
+    sendGameTypeToServer(parseInt(gameType));
+    sendFirstToToServer(firstTo);
+    sendOutModeToServer(outMode);
+  }
   // Player order is handled in the UI list
 
   // Reset local state
@@ -481,6 +530,14 @@ function sendResetGameToServer(playerCount = 2) {
   return queueForServer({ type: 'resetGame', playerCount: Number(playerCount) });
 }
 
+function sendGameModeToServer(gameMode, gameOptions = {}) {
+  return queueForServer({ type: 'updateGameMode', gameMode, gameOptions });
+}
+
+function sendRoundToServer(playerIndex, darts) {
+  return queueForServer({ type: 'round', playerIndex, darts });
+}
+
 function sendOutModeToServer(outMode) {
   return queueForServer({ type: 'updateOutMode', outMode });
 }
@@ -508,6 +565,7 @@ function handleStateUpdate(message) {
     ? gameState.players.findIndex(player => player.isActive)
     : null;
   const previousBullUpPhase = gameState.bullUpPhase;
+  const previousGameOver = !!gameState.gameOver;
 
   // Update local game state from server payload
   updateGameState(message.data);
@@ -528,6 +586,21 @@ function handleStateUpdate(message) {
   if (gameState.bullUpPhase && !previousBullUpPhase) {
     showToast('Bull-up: hver leikmaður kastar einni pílu');
     resetCurrentRound();
+  }
+
+  // Aðrir leikir: sigur eða jafntefli (engir leggir)
+  if (!isX01Mode() && message.data.gameOver && !previousGameOver) {
+    if (message.data.gameWin && typeof message.data.gameWinner === 'number') {
+      const winnerName = gameState.players[message.data.gameWinner].name;
+      setTimeout(() => {
+        triggerWinAnimation();
+        setTimeout(() => showGameWinOptions(winnerName), 3000);
+      }, 100);
+    } else if (message.data.isDraw) {
+      const names = (message.data.winners || []).map(i => gameState.players[i].name);
+      showGameWinOptions(null, `Jafntefli: ${names.join(' og ')}!`);
+    }
+    return;
   }
 
   // Handle leg/game win flags from server state
@@ -575,6 +648,9 @@ if (typeof module !== 'undefined' && module.exports) {
     sendFirstToToServer,
     sendGameTypeToServer,
     sendOutModeToServer,
+    sendGameModeToServer,
+    sendRoundToServer,
+    getGameMode,
     isValidFinishDart,
     isBustScore,
     sendResetGameToServer,

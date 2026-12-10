@@ -19,6 +19,10 @@ const DEFAULT_DATA_FILE =
 
 // Sama útgangsvél og stjórnborð og yfirlag nota
 const PilaCheckout = require('../shared/checkout');
+// Aðrir leikir (High Score, Around the Clock ...)
+const PilaGames = require('../shared/games');
+const GAME_MODES = ['x01', ...Object.keys(PilaGames.GAMES)];
+const MAX_MODE_UNDO = 200;
 
 // Game state - organized by room
 const rooms = new Map();
@@ -151,6 +155,12 @@ function createInitialGameState(playerCount = 2) {
     firstTo: 3,
     startScore: 501,
     outMode: 'double', // 'double' | 'single' | 'master' (sjá shared/checkout.js)
+    gameMode: 'x01', // 'x01' | 'highscore' | 'atc' (sjá shared/games.js)
+    gameOptions: {},
+    modeState: null, // Staða annarra leikja en X01
+    modeUndo: [], // Vistaðar stöður til að afturkalla umferðir í öðrum leikjum
+    isDraw: false,
+    winners: [],
     history: [],
     gameOver: false,
     winner: null,
@@ -337,9 +347,10 @@ function buildStatePayload(gameState) {
 
   return {
     ...gameState,
-    checkoutSuggestion: activePlayer
-      ? getCheckoutSuggestion(activePlayer.score, gameState.outMode)
-      : null,
+    checkoutSuggestion:
+      activePlayer && (gameState.gameMode || 'x01') === 'x01'
+        ? getCheckoutSuggestion(activePlayer.score, gameState.outMode)
+        : null,
     legWin: gameState.lastLegWinner !== null,
     setWin: gameState.lastSetWinner !== null,
     gameWin: gameState.lastGameWinner !== null,
@@ -608,6 +619,7 @@ function resetGame(roomId, playerCount = null) {
     newState.startScore = gameState.startScore || 501;
     newState.outMode = PilaCheckout.normalizeMode(gameState.outMode);
     newState.players.forEach(p => (p.score = newState.startScore));
+    applyModeSettings(newState, gameState.gameMode, gameState.gameOptions);
     setRoomState(roomId, newState);
     broadcast(roomId);
     return { success: true };
@@ -618,6 +630,7 @@ function resetGame(roomId, playerCount = null) {
   newState.firstTo = gameState.firstTo;
   newState.startScore = startScore;
   newState.outMode = PilaCheckout.normalizeMode(gameState.outMode);
+  applyModeSettings(newState, gameState.gameMode, gameState.gameOptions);
   newState.players.forEach((p, i) => {
     p.name = gameState.players[i].name;
     p.score = startScore;
@@ -659,6 +672,136 @@ function updateFirstTo(roomId, value) {
     return { success: true };
   }
   return { success: false, reason: 'invalid value' };
+}
+
+// ===== AÐRIR LEIKIR (High Score, Around the Clock ...) =====
+
+function isX01(gameState) {
+  return (gameState.gameMode || 'x01') === 'x01';
+}
+
+// Setja leik og byrjunarstöðu hans á (nýtt) state
+function applyModeSettings(state, gameMode, gameOptions) {
+  const mode = GAME_MODES.includes(gameMode) ? gameMode : 'x01';
+  state.gameMode = mode;
+  state.gameOptions = gameOptions && typeof gameOptions === 'object' ? { ...gameOptions } : {};
+  const game = PilaGames.getGame(mode);
+  state.modeState = game ? game.init(state.players.length, state.gameOptions) : null;
+  state.modeUndo = [];
+  state.isDraw = false;
+  state.winners = [];
+}
+
+function hasProgress(gameState) {
+  return (
+    gameState.players.some(p => p.legs > 0) ||
+    (gameState.history && gameState.history.length > 0) ||
+    (gameState.modeUndo && gameState.modeUndo.length > 0)
+  );
+}
+
+function updateGameMode(roomId, gameMode, gameOptions) {
+  const gameState = getOrCreateRoom(roomId);
+  if (!GAME_MODES.includes(gameMode)) {
+    return { success: false, reason: 'invalid game mode' };
+  }
+  if (hasProgress(gameState)) {
+    return { success: false, reason: 'Game in progress' };
+  }
+  applyModeSettings(gameState, gameMode, gameOptions);
+  gameState.gameOver = false;
+  gameState.winner = null;
+  gameState.players.forEach((p, i) => {
+    p.isActive = i === 0;
+    p.score = gameState.startScore || 501;
+    p.dartsThrown = 0;
+    p.totalScored = 0;
+  });
+  broadcast(roomId);
+  return { success: true };
+}
+
+function snapshotForUndo(gameState) {
+  return JSON.parse(
+    JSON.stringify({
+      modeState: gameState.modeState,
+      players: gameState.players,
+      gameOver: gameState.gameOver,
+      winner: gameState.winner,
+      isDraw: gameState.isDraw,
+      winners: gameState.winners,
+    })
+  );
+}
+
+function applyModeRound(roomId, playerIndexRaw, rawDarts) {
+  const gameState = getOrCreateRoom(roomId);
+  const game = PilaGames.getGame(gameState.gameMode);
+  if (!game || !gameState.modeState) {
+    return { success: false, reason: 'wrong game mode' };
+  }
+  if (gameState.gameOver) {
+    return { success: false, reason: 'game over' };
+  }
+  const playerIndex = resolvePlayerIndex(gameState, playerIndexRaw);
+  const darts = PilaGames.normalizeDarts(rawDarts);
+  if (playerIndex === null || !darts) {
+    return { success: false, reason: 'invalid darts' };
+  }
+  if (!game.canThrow(gameState.modeState, playerIndex)) {
+    return { success: false, reason: 'player finished' };
+  }
+
+  gameState.modeUndo.push(snapshotForUndo(gameState));
+  if (gameState.modeUndo.length > MAX_MODE_UNDO) {
+    gameState.modeUndo.shift();
+  }
+
+  const result = game.applyRound(gameState.modeState, playerIndex, darts);
+  gameState.modeState = result.modeState;
+  gameState.players[playerIndex].dartsThrown += darts.length;
+  gameState.players[playerIndex].totalScored += darts.reduce(
+    (sum, d) => sum + PilaGames.dartPoints(d),
+    0
+  );
+
+  if (result.gameOver) {
+    gameState.gameOver = true;
+    gameState.winners = result.winners;
+    if (result.winners.length === 1) {
+      gameState.winner = result.winners[0];
+      gameState.lastGameWinner = result.winners[0];
+      gameState.players[result.winners[0]].legs += 1;
+    } else {
+      gameState.isDraw = true;
+      gameState.winner = null;
+    }
+  } else {
+    switchPlayer(gameState);
+    // Hoppa yfir leikmenn sem eru búnir (öryggisnet; á ekki að gerast í núverandi leikjum)
+    for (let i = 0; i < gameState.players.length; i++) {
+      const active = getActiveIndex(gameState);
+      if (game.canThrow(gameState.modeState, active)) {
+        break;
+      }
+      switchPlayer(gameState);
+    }
+  }
+
+  broadcast(roomId);
+  return { success: true, gameOver: !!result.gameOver };
+}
+
+function undoModeRound(roomId) {
+  const gameState = getOrCreateRoom(roomId);
+  const snapshot = gameState.modeUndo.pop();
+  if (!snapshot) {
+    return { success: false, reason: 'no history' };
+  }
+  Object.assign(gameState, snapshot);
+  gameState.lastGameWinner = null;
+  broadcast(roomId);
+  return { success: true };
 }
 
 // Útgangsregla (aðeins áður en leggur hefur unnist, eins og "leggir til sigurs")
@@ -747,8 +890,17 @@ function markProcessed(roomId, msgId) {
 // Apply one game-changing message. Returns { success, reason? }.
 function applyAction(roomId, message) {
   switch (message.type) {
+    case 'round':
+      return applyModeRound(roomId, message.playerIndex, message.darts);
+
+    case 'updateGameMode':
+      return updateGameMode(roomId, message.gameMode, message.gameOptions);
+
     case 'score': {
       const gameState = getOrCreateRoom(roomId);
+      if (!isX01(gameState)) {
+        return { success: false, reason: 'wrong game mode' };
+      }
       const playerIndex = resolvePlayerIndex(gameState, message.playerIndex);
       const value = toInt(message.value);
       if (playerIndex === null || value === null || value < 0 || value > MAX_ROUND_SCORE) {
@@ -761,6 +913,9 @@ function applyAction(roomId, message) {
 
     case 'bust': {
       const gameState = getOrCreateRoom(roomId);
+      if (!isX01(gameState)) {
+        return { success: false, reason: 'wrong game mode' };
+      }
       const playerIndex = resolvePlayerIndex(gameState, message.playerIndex);
       if (playerIndex === null) {
         return { success: false, reason: 'invalid player' };
@@ -774,7 +929,7 @@ function applyAction(roomId, message) {
       return { success: true };
 
     case 'undo':
-      return undo(roomId);
+      return isX01(getOrCreateRoom(roomId)) ? undo(roomId) : undoModeRound(roomId);
 
     case 'resetGame':
       return resetGame(roomId, message.playerCount);

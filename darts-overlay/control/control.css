@@ -1827,3 +1827,13 @@ html, body {
     font-size: 13px;
     color: #555;
 }
+
+/* Leikjaval: margir valkostir mega fara í tvær línur */
+.radio-group-wrap {
+    flex-wrap: wrap;
+    row-gap: 8px;
+}
+
+.settings-group[hidden] {
+    display: none;
+}

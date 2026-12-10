@@ -9,7 +9,7 @@
     <link rel="icon" type="image/png" href="/control/icons/icon-192.png" sizes="192x192">
     <link rel="apple-touch-icon" href="/control/icons/icon-192.png">
     <meta name="theme-color" content="#111827">
-    <link rel="stylesheet" href="/control/control.css?v=20261210i">
+    <link rel="stylesheet" href="/control/control.css?v=20261210j">
     <script>
         // Load manifest dynamically to handle CORS issues on GitHub Codespaces
         if (document.location.hostname !== 'github.dev' && !document.location.host.includes('github.dev')) {
@@ -137,7 +137,7 @@
                 </div>
                 <div class="settings-group">
                     <label>Leikur:</label>
-                    <div class="radio-group">
+                    <div class="radio-group radio-group-wrap" id="game-type-group">
                         <label class="radio-label">
                             <input type="radio" name="game-type" value="501" checked>
                             501
@@ -146,9 +146,31 @@
                             <input type="radio" name="game-type" value="301">
                             301
                         </label>
+                        <label class="radio-label" title="Flest stig eftir ákveðinn fjölda umferða">
+                            <input type="radio" name="game-type" value="highscore">
+                            High Score
+                        </label>
+                        <label class="radio-label" title="Hitta 1 til 20 og Bull í röð">
+                            <input type="radio" name="game-type" value="atc">
+                            Around the Clock
+                        </label>
+                    </div>
+                    <div class="settings-hint" id="game-type-hint"></div>
+                </div>
+                <div class="settings-group mode-only mode-highscore" id="highscore-rounds-group" hidden>
+                    <label>Umferðir:</label>
+                    <div class="radio-group">
+                        <label class="radio-label">
+                            <input type="radio" name="highscore-rounds" value="7" checked>
+                            7
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="highscore-rounds" value="10">
+                            10
+                        </label>
                     </div>
                 </div>
-                <div class="settings-group">
+                <div class="settings-group x01-only">
                     <label>Útgangur:</label>
                     <div class="radio-group" id="out-mode-group">
                         <label class="radio-label" title="Enda á tvöföldum reit eða Bull (50)">
@@ -166,7 +188,7 @@
                     </div>
                     <div class="settings-hint" id="out-mode-hint">Enda verður á tvöföldum reit eða Bull (50).</div>
                 </div>
-                <div class="settings-group">
+                <div class="settings-group x01-only">
                     <label for="first-to-input">Leggir til að vinna:</label>
                     <input type="number" id="first-to-input" value="3" min="1" max="20">
                 </div>
@@ -271,22 +293,23 @@
 
     <!-- Modular Control Panel Scripts -->
     <!-- Checkout Advice -->
-    <script src="/shared/checkout.js?v=20261210i"></script>
-    <script src="/control/checkoutAdvice.js?v=20261210i"></script>
+    <script src="/shared/checkout.js?v=20261210j"></script>
+    <script src="/shared/games.js?v=20261210j"></script>
+    <script src="/control/checkoutAdvice.js?v=20261210j"></script>
     
     <!-- Game State Management -->
-    <script src="/control/gameState.js?v=20261210i"></script>
+    <script src="/control/gameState.js?v=20261210j"></script>
     
     <!-- Connection: queue, acks, heartbeat, reconnect -->
-    <script src="/control/connection.js?v=20261210i"></script>
+    <script src="/control/connection.js?v=20261210j"></script>
 
     <!-- Event Handlers -->
-    <script src="/control/handlers.js?v=20261210i"></script>
+    <script src="/control/handlers.js?v=20261210j"></script>
     
     <!-- UI Updates -->
-    <script src="/control/ui.js?v=20261210i"></script>
+    <script src="/control/ui.js?v=20261210j"></script>
     
     <!-- Initialization and Main Logic -->
-    <script src="/control/index.js?v=20261210i"></script>
+    <script src="/control/index.js?v=20261210j"></script>
 </body>
 </html>
