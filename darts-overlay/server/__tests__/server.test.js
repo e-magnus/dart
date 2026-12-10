@@ -234,6 +234,14 @@ describe('server.js yfir WebSocket', () => {
     c.close();
   });
 
+  test('kóði er sendur með no-cache (svo Cloudflare geymi ekki gamla JS)', async () => {
+    const js = await fetch(`http://127.0.0.1:${srv.port}/shared/checkout.js`);
+    expect(js.status).toBe(200);
+    expect(js.headers.get('cache-control')).toBe('no-cache');
+    const png = await fetch(`http://127.0.0.1:${srv.port}/control/icons/icon-192.png`);
+    expect(png.headers.get('cache-control')).toContain('max-age');
+  });
+
   test('healthz svarar ok', async () => {
     const res = await fetch(`http://127.0.0.1:${srv.port}/healthz`);
     expect(res.status).toBe(200);

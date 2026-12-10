@@ -303,7 +303,13 @@ function handleHttpRequest(req, res) {
     }
 
     const ext = path.extname(resolved).toLowerCase();
-    res.writeHead(200, { 'Content-Type': contentTypes[ext] || 'text/plain' });
+    // Kóði og síður: alltaf sannreyna (annars geymir Cloudflare gamla JS í 4 klst.
+    // og vafrar fá blöndu af nýjum og gömlum skrám). Myndir mega geymast.
+    const isCode = ['.html', '.js', '.css', '.json', '.webmanifest'].includes(ext);
+    res.writeHead(200, {
+      'Content-Type': contentTypes[ext] || 'text/plain',
+      'Cache-Control': isCode ? 'no-cache' : 'public, max-age=86400',
+    });
     res.end(data);
   });
 }

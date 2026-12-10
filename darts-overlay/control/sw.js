@@ -1,14 +1,15 @@
-const CACHE_NAME = 'pila-control-v4';
+const ASSET_VERSION = '20261210g'; // sama og ?v= í control.html
+const CACHE_NAME = `pila-control-${ASSET_VERSION}`;
 const ASSETS = [
   '/control/control.html',
-  '/control/control.css',
-  '/control/index.js',
-  '/control/ui.js',
-  '/shared/checkout.js',
-  '/control/checkoutAdvice.js',
-  '/control/connection.js',
-  '/control/handlers.js',
-  '/control/gameState.js',
+  `/control/control.css?v=${ASSET_VERSION}`,
+  `/control/index.js?v=${ASSET_VERSION}`,
+  `/control/ui.js?v=${ASSET_VERSION}`,
+  `/shared/checkout.js?v=${ASSET_VERSION}`,
+  `/control/checkoutAdvice.js?v=${ASSET_VERSION}`,
+  `/control/connection.js?v=${ASSET_VERSION}`,
+  `/control/handlers.js?v=${ASSET_VERSION}`,
+  `/control/gameState.js?v=${ASSET_VERSION}`,
   '/control/manifest.webmanifest',
   '/control/icons/icon-192.png',
   '/control/icons/icon-512.png',
