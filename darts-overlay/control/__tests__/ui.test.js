@@ -57,7 +57,8 @@ describe('UI flow - toast timing', () => {
     showToast('Win');
     expect(document.getElementById('toast').classList.contains('show')).toBe(false);
 
-    jest.advanceTimersByTime(5199);
+    // Tilkynning bíður í 3 s meðan sigurhreyfimynd er virk (sjá showToast í ui.js)
+    jest.advanceTimersByTime(2999);
     expect(document.getElementById('toast').classList.contains('show')).toBe(false);
 
     jest.advanceTimersByTime(1);
@@ -70,7 +71,7 @@ describe('UI flow - toast timing', () => {
     showToast('Leg');
     expect(document.getElementById('toast').classList.contains('show')).toBe(false);
 
-    jest.advanceTimersByTime(6199);
+    jest.advanceTimersByTime(2999);
     expect(document.getElementById('toast').classList.contains('show')).toBe(false);
 
     jest.advanceTimersByTime(1);

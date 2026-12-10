@@ -1,18 +1,24 @@
 /**
  * Prófar raunverulegan server.js yfir WebSocket (ekki bara hjálparföll).
  */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const WebSocket = require('ws');
-const { start, rooms, heartbeat } = require('../server');
+const { start, rooms, heartbeat, saveRooms, loadRooms } = require('../server');
 
 let srv;
 let roomCounter = 0;
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pila-test-'));
+const dataFile = path.join(tmpDir, 'rooms.json');
 
 beforeAll(async () => {
-  srv = await start(0);
+  srv = await start(0, { dataFile });
 });
 
 afterAll(async () => {
   await srv.close();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
 function newRoom() {
@@ -243,5 +249,61 @@ describe('server.js yfir WebSocket', () => {
         .on('error', reject);
     });
     expect(status).toBe(403);
+  });
+
+  test('staða lifir endurræsingu (vistuð á disk og lesin aftur)', async () => {
+    const roomId = newRoom();
+    const c = await connectClient(roomId);
+    await c.action({ type: 'updateName', playerIndex: 0, name: 'Gummi' });
+    await c.action({ type: 'score', playerIndex: 0, value: 85, darts: 3, msgId: undefined });
+    const msgId = 'persist-1';
+    c.send({ type: 'score', playerIndex: 1, value: 41, darts: 3, msgId });
+    await c.waitFor(m => m.type === 'ack' && m.msgId === msgId);
+    c.close();
+
+    expect(saveRooms()).toBe(true);
+    const saved = rooms.get(roomId);
+    rooms.delete(roomId);
+    expect(loadRooms(dataFile)).toBeGreaterThan(0);
+
+    const restored = rooms.get(roomId);
+    expect(restored.players[0].name).toBe('Gummi');
+    expect(restored.players[0].score).toBe(416);
+    expect(restored.players[1].score).toBe(460);
+    expect(restored).toEqual(saved);
+
+    // Sama aðgerð send aftur eftir endurræsingu er ekki talin tvisvar
+    const c2 = await connectClient(roomId);
+    c2.send({ type: 'score', playerIndex: 1, value: 41, darts: 3, msgId });
+    const ack = await c2.waitFor(m => m.type === 'ack' && m.msgId === msgId);
+    expect(ack.duplicate).toBe(true);
+    expect(rooms.get(roomId).players[1].score).toBe(460);
+    c2.close();
+  });
+
+  test('skemmd gagnaskrá er færð til hliðar og þjónninn byrjar tómur', () => {
+    const broken = path.join(tmpDir, 'broken.json');
+    fs.writeFileSync(broken, '{ ekki json');
+    expect(loadRooms(broken)).toBe(0);
+    expect(fs.existsSync(broken)).toBe(false);
+    expect(fs.readdirSync(tmpDir).some(f => f.startsWith('broken.json.corrupt-'))).toBe(true);
+  });
+
+  test('gömul herbergi eru ekki lesin inn', () => {
+    const old = path.join(tmpDir, 'old.json');
+    const state = { players: [{ name: 'X', score: 501, isActive: true }] };
+    fs.writeFileSync(
+      old,
+      JSON.stringify({
+        version: 1,
+        rooms: {
+          GAMALT: { updatedAt: Date.now() - 30 * 24 * 3600 * 1000, state },
+          NYTT: { updatedAt: Date.now(), state },
+        },
+      })
+    );
+    expect(loadRooms(old)).toBe(1);
+    expect(rooms.has('GAMALT')).toBe(false);
+    expect(rooms.has('NYTT')).toBe(true);
   });
 });

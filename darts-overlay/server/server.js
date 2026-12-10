@@ -10,6 +10,12 @@ const MAX_PROCESSED_IDS = 500; // Hve mörg msgId hvert herbergi man (til að hu
 const MAX_ROOM_ID_LENGTH = 32;
 const MAX_NAME_LENGTH = 40;
 const MAX_ROUND_SCORE = 180;
+const ROOM_TTL_MS = 14 * 24 * 60 * 60 * 1000; // Herbergi sem hafa ekki breyst í 14 daga eru felld niður
+const SAVE_DEBOUNCE_MS = 500;
+const PERSISTED_IDS_PER_ROOM = 100;
+const DEFAULT_DATA_FILE =
+  process.env.PILA_DATA_FILE ||
+  path.join(process.env.PILA_DATA_DIR || path.join(__dirname, '..', '..', 'data'), 'rooms.json');
 
 // Load checkouts table
 let checkoutsTable = {};
@@ -26,6 +32,110 @@ try {
 const rooms = new Map();
 // Processed client message ids per room: roomId -> { set: Set, order: [] }
 const processedIds = new Map();
+// Last change per room (ms), used to expire old rooms
+const roomUpdatedAt = new Map();
+
+// ===== PERSISTENCE =====
+// Staðan er vistuð á disk svo leikir lifi endurræsingu þjóns.
+
+let dataFile = null; // null = vistun óvirk
+let saveTimer = null;
+
+function touchRoom(roomId) {
+  roomUpdatedAt.set(normalizeRoomId(roomId), Date.now());
+  scheduleSave();
+}
+
+function scheduleSave() {
+  if (!dataFile || saveTimer) {
+    return;
+  }
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveRooms();
+  }, SAVE_DEBOUNCE_MS);
+}
+
+function pruneExpiredRooms(now = Date.now()) {
+  for (const roomId of [...rooms.keys()]) {
+    const updatedAt = roomUpdatedAt.get(roomId) || now;
+    if (now - updatedAt > ROOM_TTL_MS) {
+      rooms.delete(roomId);
+      roomUpdatedAt.delete(roomId);
+      processedIds.delete(roomId);
+    }
+  }
+}
+
+function saveRooms() {
+  if (!dataFile) {
+    return false;
+  }
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  try {
+    pruneExpiredRooms();
+    const data = { version: 1, savedAt: Date.now(), rooms: {} };
+    for (const [roomId, state] of rooms) {
+      if (!isValidState(state)) {
+        continue;
+      }
+      const ids = processedIds.get(roomId);
+      data.rooms[roomId] = {
+        updatedAt: roomUpdatedAt.get(roomId) || Date.now(),
+        state,
+        processedIds: ids ? ids.order.slice(-PERSISTED_IDS_PER_ROOM) : [],
+      };
+    }
+    fs.mkdirSync(path.dirname(dataFile), { recursive: true });
+    const tmp = `${dataFile}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data));
+    fs.renameSync(tmp, dataFile); // atómískt: aldrei hálfskrifuð skrá
+    return true;
+  } catch (e) {
+    console.error('Failed to save rooms:', e.message);
+    return false;
+  }
+}
+
+function loadRooms(file) {
+  if (!file || !fs.existsSync(file)) {
+    return 0;
+  }
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    const broken = `${file}.corrupt-${Date.now()}`;
+    console.error(`Could not read ${file} (${e.message}); moved to ${broken}`);
+    try {
+      fs.renameSync(file, broken);
+    } catch (err) {
+      // ignore
+    }
+    return 0;
+  }
+
+  const now = Date.now();
+  let loaded = 0;
+  for (const [roomId, entry] of Object.entries((data && data.rooms) || {})) {
+    if (!entry || !isValidState(entry.state)) {
+      continue;
+    }
+    const updatedAt = Number(entry.updatedAt) || now;
+    if (now - updatedAt > ROOM_TTL_MS) {
+      continue;
+    }
+    rooms.set(roomId, entry.state);
+    roomUpdatedAt.set(roomId, updatedAt);
+    const ids = Array.isArray(entry.processedIds) ? entry.processedIds : [];
+    processedIds.set(roomId, { set: new Set(ids), order: [...ids] });
+    loaded += 1;
+  }
+  return loaded;
+}
 
 // Create default initial game state
 function createInitialGameState(playerCount = 2) {
@@ -719,6 +829,8 @@ function handleMessage(ws, data) {
     result = { success: false, reason: 'server error' };
   }
 
+  touchRoom(roomId);
+
   if (msgId) {
     markProcessed(roomId, msgId);
     safeSend(ws, {
@@ -768,7 +880,13 @@ function heartbeat() {
 
 // ===== START =====
 
-function start(port = DEFAULT_PORT) {
+function start(port = DEFAULT_PORT, options = {}) {
+  dataFile = options.dataFile === undefined ? DEFAULT_DATA_FILE : options.dataFile;
+  if (dataFile) {
+    const loaded = loadRooms(dataFile);
+    console.log(`State file: ${dataFile} (${loaded} rooms loaded)`);
+  }
+
   const server = http.createServer(handleHttpRequest);
 
   server.on('upgrade', (request, socket, head) => {
@@ -789,6 +907,7 @@ function start(port = DEFAULT_PORT) {
         port: actualPort,
         close: () =>
           new Promise(done => {
+            saveRooms();
             wss.clients.forEach(ws => ws.terminate());
             server.close(() => done());
           }),
@@ -804,8 +923,16 @@ process.on('unhandledRejection', err => {
   console.error('Unhandled rejection (server keeps running):', err);
 });
 
+function shutdown(signal) {
+  console.log(`${signal} received, saving state and exiting`);
+  saveRooms();
+  process.exit(0);
+}
+
 if (require.main === module) {
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
   start();
 }
 
-module.exports = { start, rooms, heartbeat, getOrCreateRoom };
+module.exports = { start, rooms, heartbeat, getOrCreateRoom, saveRooms, loadRooms };
