@@ -393,3 +393,45 @@ body.game-animation-active .leg-toast {
     color: rgba(255, 255, 255, 0.6);
     z-index: 100;
 }
+
+/* === ÚTGANGSLEIÐ (leikmaður sem á að kasta) === */
+.checkout-display {
+    text-transform: none;
+}
+
+.checkout-label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--accent-gold);
+    margin-bottom: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 260px;
+}
+
+.checkout-route {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+}
+
+.checkout-dart {
+    min-width: 46px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    font-size: 20px;
+    font-weight: 900;
+    line-height: 1.1;
+}
+
+/* Útgangskassinn situr undir leikmannaröðunum, inni í töflunni */
+.scoreboard .checkout-display {
+    position: static;
+    align-self: flex-start;
+    margin-top: 10px;
+}

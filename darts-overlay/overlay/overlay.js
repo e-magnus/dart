@@ -70,7 +70,6 @@ function clearPlayerElementCache(playerCount) {
     delete elementCache[`p${i}-legs`];
     delete elementCache[`p${i}-score`];
     delete elementCache[`p${i}-darts`];
-    delete elementCache[`p${i}-checkout`];
   }
 }
 
@@ -91,11 +90,13 @@ function renderPlayerRows() {
     row.className = `player-row player-${index + 1}`;
     row.id = `player${index + 1}-section`;
     row.innerHTML = `
-            <div class="col col-name"><span class="active-indicator" id="p${index + 1}-active">🎯</span><span class="player-name" id="p${index + 1}-name">${player.name}</span></div>
+            <div class="col col-name"><span class="active-indicator" id="p${index + 1}-active">🎯</span><span class="player-name" id="p${index + 1}-name"></span></div>
             <div class="col col-avg"><span id="p${index + 1}-avg">0.0</span></div>
             <div class="col col-legs"><span id="p${index + 1}-legs">0</span></div>
             <div class="col col-score"><span id="p${index + 1}-score">${player.score}</span> <span class="darts-count" id="p${index + 1}-darts">(0)</span></div>
         `;
+    // Nafn sett sem texti: nöfn koma frá notendum og mega ekki vera HTML
+    row.querySelector('.player-name').textContent = player.name;
     container.appendChild(row);
   });
 
@@ -297,8 +298,8 @@ function updateGameState(newState) {
   // Update active/trophy indicator
   updateActiveOrWinnerIndicator(newState);
 
-  // Update checkout suggestions
-  gameState.players.forEach((_, index) => updateCheckoutSuggestion(index));
+  // Útgangsleið leikmannsins sem á að kasta
+  updateCheckoutDisplay();
 
   // Update heading to show game mode
   updateGameHeading();
@@ -494,18 +495,42 @@ function triggerBustAnimation(playerIndex) {
 }
 
 /**
- * Update checkout suggestion based on remaining score
+ * Sýna útgangsleið leikmannsins sem á að kasta, þegar hægt er að klára í umferðinni.
+ * Sama útgangsvél og Gummi Lilla og þjónninn nota (shared/checkout.js).
  */
-function updateCheckoutSuggestion(playerIndex) {
-  const score = gameState.players[playerIndex].score;
-  const checkoutElement = document.getElementById(`p${playerIndex + 1}-checkout`);
-  if (!checkoutElement) return;
+function updateCheckoutDisplay() {
+  const box = getEl('checkout');
+  if (!box) return;
 
-
-  // Sama útgangsvél og Gummi Lilla og þjónninn nota (shared/checkout.js)
+  const active = gameState.players.find(p => p.isActive);
   const route =
-    typeof PilaCheckout !== 'undefined' ? PilaCheckout.formatCheckout(score, 3) : '';
-  checkoutElement.textContent = route || '—';
+    active && !gameState.gameOver && !gameState.bullUpPhase && typeof PilaCheckout !== 'undefined'
+      ? PilaCheckout.formatCheckout(active.score, 3)
+      : '';
+
+  if (!route) {
+    box.classList.remove('visible');
+    return;
+  }
+
+  const key = `${active.name}|${route}`;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.textContent = '';
+    const label = document.createElement('div');
+    label.className = 'checkout-label';
+    label.textContent = `${active.name} · útgangur`;
+    const darts = document.createElement('div');
+    darts.className = 'checkout-route';
+    route.split(' ').forEach(dart => {
+      const chip = document.createElement('span');
+      chip.className = 'checkout-dart';
+      chip.textContent = dart;
+      darts.appendChild(chip);
+    });
+    box.append(label, darts);
+  }
+  box.classList.add('visible');
 }
 
 /**
