@@ -419,10 +419,8 @@ function handleStartNewGame(
     return false;
   }
 
-  // Generate new room ID for this new game
-  currentRoomId = generateRoomId();
-  saveRoomIdToStorage(currentRoomId);
-  updateRoomIdDisplay();
+  // Sama herbergi áfram: OBS-yfirlagið og önnur tæki fylgja nýja leiknum án nýrrar slóðar.
+  // Þjónninn núllstillir stöðuna í herberginu (resetGame hér að neðan).
 
   // Set Gummi Lilli enabled state
   saveGummiLilliSetting(gummiLilliEnabled);
