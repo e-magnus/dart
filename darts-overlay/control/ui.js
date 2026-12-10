@@ -509,10 +509,11 @@ function updateGummiLilliAdvice() {
     return;
   }
 
-  if (gameState.bullUpPhase || (typeof isX01Mode === 'function' && !isX01Mode())) {
+  if (gameState.bullUpPhase) {
     adviceContainer.classList.add('hidden');
     return;
   }
+  const inOtherGame = typeof isX01Mode === 'function' && !isX01Mode();
 
   // Staða eftir pílurnar sem búið er að kasta, og pílur eftir í umferðinni
   const currentRoundScore = typeof getCurrentRoundScore === 'function' ? getCurrentRoundScore() : 0;
@@ -520,10 +521,13 @@ function updateGummiLilliAdvice() {
   const remainingScore = activePlayer.score - currentRoundScore;
   const dartsLeft = 3 - dartsThrown;
 
-  const advice =
-    dartsLeft > 0 && typeof getGummiAdvice === 'function'
-      ? getGummiAdvice(remainingScore, dartsLeft, gameState.outMode || 'double')
-      : null;
+  let advice = null;
+  if (dartsLeft > 0 && inOtherGame && typeof getModeAdvice === 'function') {
+    // High Score, Around the Clock, Shanghai ...
+    advice = getModeAdvice(gameState, getActivePlayerIndex(), currentDarts);
+  } else if (dartsLeft > 0 && !inOtherGame && typeof getGummiAdvice === 'function') {
+    advice = getGummiAdvice(remainingScore, dartsLeft, gameState.outMode || 'double');
+  }
 
   if (!advice) {
     adviceContainer.classList.add('hidden');

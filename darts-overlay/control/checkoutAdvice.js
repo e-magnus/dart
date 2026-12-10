@@ -240,7 +240,199 @@ function getGummiAdvice(score, dartsLeft = 3, outMode = 'double') {
   return { kind: 'setup', route: plan.labels, why };
 }
 
+// ===== RÁÐ Í ÖÐRUM LEIKJUM (High Score, Around the Clock, Shanghai) =====
+
+const PilaGamesEngine =
+  typeof PilaGames !== 'undefined'
+    ? PilaGames // eslint-disable-line no-undef
+    : typeof require === 'function'
+      ? require('../shared/games.js')
+      : null;
+
+const BOARD_DIRECTIONS = [
+  'efst',
+  'efst til hægri',
+  'hægra megin',
+  'neðst til hægri',
+  'neðst',
+  'neðst til vinstri',
+  'vinstra megin',
+  'efst til vinstri',
+];
+
+// "neðst til vinstri á borðinu, milli 16 og 11"
+function boardPosition(n) {
+  if (n === 25 || n === 50) {
+    return 'í miðju borðsins';
+  }
+  const order = PilaCheckoutEngine.BOARD_ORDER;
+  const i = order.indexOf(n);
+  if (i === -1) {
+    return '';
+  }
+  const dir = BOARD_DIRECTIONS[Math.round((i * 18) / 45) % 8];
+  const [left, right] = PilaCheckoutEngine.neighbours(n);
+  return `${dir} á borðinu, milli ${left} og ${right}`;
+}
+
+function sum(darts) {
+  return darts.reduce((total, d) => total + PilaGamesEngine.dartPoints(d), 0);
+}
+
+function highscoreAdvice(gameState, me, pending) {
+  const ms = gameState.modeState;
+  const why = ['T20 gefur 60 stig, mest sem ein píla getur gefið (Bull gefur bara 50).'];
+  let route = ['T20'];
+
+  const spilled = pending.some(d => d.value === 1 || d.value === 5);
+  const onTwenty = pending.filter(d => d.value === 20).length;
+  if (spilled) {
+    route = ['T19'];
+    why[0] =
+      'Pílurnar lenda til hliðar við 20 (í 1 eða 5). Prófaðu T19: nágrannar hans, 7 og 3, gefa meira ef þú missir.';
+  } else if (onTwenty >= 2) {
+    why.push('Ef pílurnar þínar skyggja á T20, færðu þig á T19 frekar en að kasta í þær.');
+  } else {
+    why.push('Ef pílurnar lenda oft í 1 eða 5 við hliðina á 20 er T19 öruggari kostur.');
+  }
+
+  // Staðan: hvað þarf til að ná forystunni?
+  const mine = ms.totals[me] + sum(pending);
+  let leader = -1;
+  ms.totals.forEach((t, i) => {
+    if (i !== me && (leader === -1 || t > ms.totals[leader])) {
+      leader = i;
+    }
+  });
+  if (leader !== -1) {
+    const diff = ms.totals[leader] - mine;
+    const roundsLeft = ms.rounds - ms.roundsPlayed[me];
+    const name = gameState.players[leader].name;
+    if (diff > 0 && roundsLeft > 0) {
+      // Nafnið í nefnifalli (nöfn beygjast og það er ekki hægt að gera rétt fyrir öll nöfn)
+      why.push(
+        `${name} er ${diff} stigum á undan þér: um ${Math.ceil(diff / roundsLeft)} stig í viðbót á umferð (${roundsLeft} eftir) jafna það.`
+      );
+    } else if (diff < 0) {
+      why.push(`Þú leiðir með ${-diff} stigum.`);
+    }
+  }
+  return { kind: 'mode', route, why };
+}
+
+function atcAdvice(gameState, me, pending) {
+  const ms = gameState.modeState;
+  const game = PilaGamesEngine.getGame('atc');
+  const label = game.target(ms, me, pending);
+  if (label === '✓') {
+    return null;
+  }
+  const why = [];
+  if (label === 'Bull') {
+    why.push('Síðasta skotmarkið: Bull. Bæði ytri miðjan (25) og innri (50) teljast, svo miðaðu beint á miðjuna.');
+  } else {
+    const n = Number(label);
+    why.push(`Næst er ${n}, ${boardPosition(n)}.`);
+    why.push(
+      'Allur reiturinn telst, líka mjóu hringirnir. Miðaðu á stóra einfalda hlutann milli miðju og þrefalda hringsins.'
+    );
+  }
+
+  const progress = PilaGamesEngine.getGame('atc').display(ms, me, pending).progress;
+  const others = gameState.players
+    .map((p, i) => ({ name: p.name, p: ms.progress[i], i }))
+    .filter(o => o.i !== me)
+    .sort((a, b) => b.p - a.p);
+  if (others.length > 0) {
+    why.push(`Þú ert á ${progress}, ${others[0].name} á ${others[0].p}/21.`);
+  }
+  return { kind: 'mode', route: [label], why };
+}
+
+function shanghaiAdvice(gameState, me, pending) {
+  const ms = gameState.modeState;
+  if (ms.roundsPlayed[me] >= ms.rounds) {
+    return null;
+  }
+  const n = ms.roundsPlayed[me] + 1;
+  const dartsLeft = 3 - pending.length;
+  const hit = new Set(pending.filter(d => d.value === n).map(d => d.multiplier));
+  const missing = [1, 2, 3].filter(m => !hit.has(m));
+  const why = [];
+  let route;
+
+  const names = { 1: `einfaldan ${n}`, 2: `tvöfaldan ${n} (D${n})`, 3: `þrefaldan ${n} (T${n})` };
+  const labels = { 1: String(n), 2: `D${n}`, 3: `T${n}` };
+
+  if (missing.length <= dartsLeft && missing.length < 3) {
+    // Shanghai enn mögulegt og hafið: segja hvað vantar
+    route = missing.map(m => labels[m]);
+    const have = [...hit].sort().map(m => names[m].split(' (')[0]);
+    why.push(
+      `Þú ert með ${have.join(' og ')}. Hittu ${missing
+        .map(m => names[m])
+        .join(' og ')} og þú vinnur strax með Shanghai!`
+    );
+  } else {
+    route = [`T${n}`];
+    why.push(
+      `Í umferð ${n} gildir bara ${n}, ${boardPosition(n)}. Pílur annars staðar gefa ekkert.`
+    );
+    why.push(
+      `Miðaðu á T${n}: ef þú missir þrefalda hringinn lendirðu oftast í einföldum ${n}, sem telur líka.`
+    );
+    if (dartsLeft === 3) {
+      why.push('Einfaldur, tvöfaldur og þrefaldur í sömu umferð („Shanghai“) vinnur leikinn strax.');
+    }
+  }
+
+  const mine = ms.totals[me] + pending.reduce((t, d) => t + (d.value === n ? n * d.multiplier : 0), 0);
+  let leader = -1;
+  ms.totals.forEach((t, i) => {
+    if (i !== me && (leader === -1 || t > ms.totals[leader])) {
+      leader = i;
+    }
+  });
+  if (leader !== -1 && ms.totals[leader] > mine) {
+    why.push(`${gameState.players[leader].name} er ${ms.totals[leader] - mine} stigum á undan þér.`);
+  }
+  return { kind: 'mode', route, why };
+}
+
+/**
+ * Ráð í öðrum leikjum en X01.
+ * @param {object} gameState - staða frá þjóni (gameMode, modeState, players)
+ * @param {number} playerIndex - leikmaðurinn sem kastar
+ * @param {Array} pendingDarts - pílur sem búið er að kasta í umferðinni ({ value, multiplier })
+ */
+function getModeAdvice(gameState, playerIndex, pendingDarts = []) {
+  if (!PilaGamesEngine || !gameState || !gameState.modeState || gameState.gameOver) {
+    return null;
+  }
+  if (pendingDarts.length >= 3) {
+    return null;
+  }
+  switch (gameState.gameMode) {
+    case 'highscore':
+      return highscoreAdvice(gameState, playerIndex, pendingDarts);
+    case 'atc':
+      return atcAdvice(gameState, playerIndex, pendingDarts);
+    case 'shanghai':
+      return shanghaiAdvice(gameState, playerIndex, pendingDarts);
+    default:
+      return null;
+  }
+}
+
 // Export for testing (Node.js environment)
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { getGummiAdvice, describeDart, describeTarget, doubleTip, finishTip };
+  module.exports = {
+    getGummiAdvice,
+    getModeAdvice,
+    boardPosition,
+    describeDart,
+    describeTarget,
+    doubleTip,
+    finishTip,
+  };
 }

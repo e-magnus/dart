@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
-const { getGummiAdvice } = require('../checkoutAdvice.js');
+const { getGummiAdvice, getModeAdvice, boardPosition } = require('../checkoutAdvice.js');
+const G = require('../../shared/games.js');
 
 describe('Gummi Lilla – ráð miðað við pílur eftir', () => {
   test('100 með þremur pílum: T20 og D20, með aukatilraun', () => {
@@ -106,3 +107,57 @@ describe('Gummi Lilla – ráð miðað við pílur eftir', () => {
     }
   });
 });
+
+describe('Gummi Lilla – aðrir leikir', () => {
+  const players = [{ name: 'Gummi' }, { name: 'Sigga' }];
+  const d = (value, multiplier = 1) => ({ value, multiplier });
+
+  test('High Score: T20, en T19 ef pílurnar lenda í 1 eða 5', () => {
+    const ms = G.getGame('highscore').init(2);
+    const state = { gameMode: 'highscore', modeState: ms, players };
+    expect(getModeAdvice(state, 0, []).route).toEqual(['T20']);
+    expect(getModeAdvice(state, 0, [d(1), d(5)]).route).toEqual(['T19']);
+  });
+
+  test('High Score: segir hvað þarf til að ná forystunni', () => {
+    const ms = G.getGame('highscore').init(2);
+    ms.totals = [100, 200];
+    const a = getModeAdvice({ gameMode: 'highscore', modeState: ms, players }, 0, []);
+    expect(a.why.join(' ')).toContain('Sigga er 100 stigum á undan þér');
+  });
+
+  test('Around the Clock: næsta tala og hvar hún er', () => {
+    const ms = G.getGame('atc').init(2);
+    ms.progress[0] = 13;
+    const a = getModeAdvice({ gameMode: 'atc', modeState: ms, players }, 0, []);
+    expect(a.route).toEqual(['14']);
+    expect(a.why[0]).toContain('vinstra megin');
+    // Pílur í umferðinni færa skotmarkið
+    expect(getModeAdvice({ gameMode: 'atc', modeState: ms, players }, 0, [d(14)]).route).toEqual(['15']);
+  });
+
+  test('Shanghai: þrefaldur, og það sem vantar þegar Shanghai er mögulegt', () => {
+    const ms = G.getGame('shanghai').init(2);
+    ms.roundsPlayed = [2, 2];
+    const state = { gameMode: 'shanghai', modeState: ms, players };
+    expect(getModeAdvice(state, 0, []).route).toEqual(['T3']);
+    const a = getModeAdvice(state, 0, [d(3), d(3, 2)]);
+    expect(a.route).toEqual(['T3']);
+    expect(a.why[0]).toContain('Shanghai');
+    // Ekki lengur mögulegt eftir missi
+    expect(getModeAdvice(state, 0, [d(7), d(3)]).why[0]).toContain('gildir bara 3');
+  });
+
+  test('engin ráð eftir leikslok eða í X01', () => {
+    const ms = G.getGame('highscore').init(1);
+    expect(getModeAdvice({ gameMode: 'highscore', modeState: ms, players, gameOver: true }, 0, [])).toBeNull();
+    expect(getModeAdvice({ gameMode: 'x01', modeState: null, players }, 0, [])).toBeNull();
+  });
+
+  test('staðsetning á borði', () => {
+    expect(boardPosition(20)).toBe('efst á borðinu, milli 5 og 1');
+    expect(boardPosition(3)).toBe('neðst á borðinu, milli 17 og 19');
+    expect(boardPosition(6)).toBe('hægra megin á borðinu, milli 13 og 10');
+  });
+});
+
